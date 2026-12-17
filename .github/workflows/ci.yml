@@ -7,6 +7,16 @@ on:
     branches: [main]
 
 jobs:
+  contract-surface-docs:
+    # Fails when docs/EVENT_SCHEMA.md, docs/escrow-error-messages.md, the
+    # generated snapshot, or the SDK error map drift from escrow/src/lib.rs.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check contract surface docs and SDK error map
+        run: python3 scripts/generate_contract_surface.py --check
+
   fmt-build-test:
     runs-on: ubuntu-latest
     steps:

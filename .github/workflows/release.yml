@@ -1,0 +1,113 @@
+name: Release
+
+# Regenerates CHANGELOG.md and the contract-surface docs, then publishes a
+# GitHub Release whose notes include the derived appendix of new typed error
+# codes and event types since the previous release.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to release (e.g. v0.2.0)"
+        required: true
+      previous_ref:
+        description: "Optional previous release ref; defaults to the previous tag"
+        required: false
+
+permissions:
+  contents: write
+
+env:
+  GIT_CLIFF_VERSION: "2.14.2"
+
+jobs:
+  changelog-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.ref || github.ref }}
+
+      - name: Resolve release tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          git fetch --force --tags || true
+          if ! git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "tag ${TAG} not found" >&2; exit 1
+          fi
+          echo "TAG=${TAG}" >> "$GITHUB_ENV"
+          git checkout --detach "refs/tags/${TAG}"
+
+      - name: Resolve previous release
+        run: |
+          PREV="${{ github.event.inputs.previous_ref }}"
+          if [ -z "${PREV}" ]; then
+            PREV="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
+          fi
+          if [ -n "${PREV}" ]; then LABEL="${PREV}"; else LABEL="repository inception"; fi
+          echo "PREV=${PREV}" >> "$GITHUB_ENV"
+          echo "PREV_LABEL=${LABEL}" >> "$GITHUB_ENV"
+
+      - name: Install pinned git-cliff
+        run: |
+          curl -fsSL -o /tmp/git-cliff.tgz \
+            "https://github.com/orhun/git-cliff/releases/download/v${GIT_CLIFF_VERSION}/git-cliff-${GIT_CLIFF_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          tar -xzf /tmp/git-cliff.tgz -C /tmp
+          sudo install -m 0755 "/tmp/git-cliff-${GIT_CLIFF_VERSION}/git-cliff" /usr/local/bin/git-cliff
+          git-cliff --version
+
+      - name: Generate release notes body from commit history
+        run: git-cliff --config cliff.toml --latest --output /tmp/body.md
+
+      - name: Generate contract-surface appendix
+        # Fails the release when error codes or events were removed (append-only policy).
+        run: |
+          python3 scripts/release_appendix.py \
+            --previous-ref "${PREV}" \
+            --previous-label "${PREV_LABEL}" \
+            --out /tmp/appendix.md
+          cat /tmp/body.md /tmp/appendix.md > /tmp/notes.md
+
+      - name: Regenerate changelog and surface docs
+        run: |
+          python3 scripts/generate_contract_surface.py
+          python3 scripts/update_changelog.py --body /tmp/body.md --appendix /tmp/appendix.md
+
+      - name: Commit regenerated changelog and docs
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md docs/EVENT_SCHEMA.md docs/escrow-error-messages.md docs/generated
+          if git diff --cached --quiet; then
+            echo "no changelog/doc changes to commit"
+          else
+            git commit -m "docs(contract): regenerate changelog and surface docs for ${TAG} [skip ci]"
+            git push origin "HEAD:${{ github.event.repository.default_branch }}" \
+              || echo "::warning::default branch moved past ${TAG}; changelog commit not pushed; recover it from the artifact"
+          fi
+
+      - name: Stage release notes for artifact upload
+        if: always()
+        run: cp /tmp/notes.md release-notes.md
+
+      - name: Upload changelog artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-changelog-${{ env.TAG }}
+          path: |
+            CHANGELOG.md
+            release-notes.md
+          retention-days: 90
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "${TAG}" --verify-tag --title "${TAG}" --notes-file /tmp/notes.md

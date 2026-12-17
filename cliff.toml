@@ -1,0 +1,103 @@
+# git-cliff configuration for karis-ky release notes and CHANGELOG.md generation.
+#
+# Commits follow <type>(<area>)!: subject and are grouped into release sections
+# by the tracked area (contract, sdk, backend, frontend, repl, ci, docs); commits
+# without a recognized area land in "Other changes". Merge commits are skipped.
+#
+# The changelog header/footer live in CHANGELOG.md above the generated markers;
+# scripts/update_changelog.py owns the splice, so header/footer stay empty here.
+
+[changelog]
+header = ""
+footer = ""
+trim = true
+
+body = """
+{% if version %}## {{ version }}{% if timestamp %} — {{ timestamp | date(format="%Y-%m-%d") }}{% endif %}{% else %}## Unreleased{% endif %}
+{% set contract_commits = commits | filter(attribute="group", value="contract") %}\
+{% set sdk_commits = commits | filter(attribute="group", value="sdk") %}\
+{% set backend_commits = commits | filter(attribute="group", value="backend") %}\
+{% set frontend_commits = commits | filter(attribute="group", value="frontend") %}\
+{% set repl_commits = commits | filter(attribute="group", value="repl") %}\
+{% set ci_commits = commits | filter(attribute="group", value="ci") %}\
+{% set docs_commits = commits | filter(attribute="group", value="docs") %}\
+{% set misc_commits = commits | filter(attribute="group", value="misc") %}\
+{% if contract_commits | length > 0 %}
+### Contract
+{% for commit in contract_commits %}- {% if commit.breaking %}[breaking] {% endif %}{{ commit.message }} ([{{ commit.id | truncate(length=7, end="") }}](https://github.com/nehmaya7/KARIS-KY/commit/{{ commit.id }}))
+{% endfor %}\
+{% endif %}\
+{% if sdk_commits | length > 0 %}
+### SDK
+{% for commit in sdk_commits %}- {% if commit.breaking %}[breaking] {% endif %}{{ commit.message }} ([{{ commit.id | truncate(length=7, end="") }}](https://github.com/nehmaya7/KARIS-KY/commit/{{ commit.id }}))
+{% endfor %}\
+{% endif %}\
+{% if backend_commits | length > 0 %}
+### Backend
+{% for commit in backend_commits %}- {% if commit.breaking %}[breaking] {% endif %}{{ commit.message }} ([{{ commit.id | truncate(length=7, end="") }}](https://github.com/nehmaya7/KARIS-KY/commit/{{ commit.id }}))
+{% endfor %}\
+{% endif %}\
+{% if frontend_commits | length > 0 %}
+### Frontend
+{% for commit in frontend_commits %}- {% if commit.breaking %}[breaking] {% endif %}{{ commit.message }} ([{{ commit.id | truncate(length=7, end="") }}](https://github.com/nehmaya7/KARIS-KY/commit/{{ commit.id }}))
+{% endfor %}\
+{% endif %}\
+{% if repl_commits | length > 0 %}
+### REPL
+{% for commit in repl_commits %}- {% if commit.breaking %}[breaking] {% endif %}{{ commit.message }} ([{{ commit.id | truncate(length=7, end="") }}](https://github.com/nehmaya7/KARIS-KY/commit/{{ commit.id }}))
+{% endfor %}\
+{% endif %}\
+{% if ci_commits | length > 0 %}
+### CI
+{% for commit in ci_commits %}- {% if commit.breaking %}[breaking] {% endif %}{{ commit.message }} ([{{ commit.id | truncate(length=7, end="") }}](https://github.com/nehmaya7/KARIS-KY/commit/{{ commit.id }}))
+{% endfor %}\
+{% endif %}\
+{% if docs_commits | length > 0 %}
+### Docs
+{% for commit in docs_commits %}- {% if commit.breaking %}[breaking] {% endif %}{{ commit.message }} ([{{ commit.id | truncate(length=7, end="") }}](https://github.com/nehmaya7/KARIS-KY/commit/{{ commit.id }}))
+{% endfor %}\
+{% endif %}\
+{% if misc_commits | length > 0 %}
+### Other changes
+{% for commit in misc_commits %}- {% if commit.breaking %}[breaking] {% endif %}{{ commit.message }} ([{{ commit.id | truncate(length=7, end="") }}](https://github.com/nehmaya7/KARIS-KY/commit/{{ commit.id }}))
+{% endfor %}\
+{% endif %}\
+"""
+
+
+[git]
+conventional_commits = true
+filter_unconventional = false
+protect_breaking_commits = true
+tag_pattern = "v[0-9]*"
+split_commits = false
+require_conventional = false
+
+commit_parsers = [
+    { message = "^Merge", skip = true },
+    { scope = "contract", group = "contract" },
+    { scope = "escrow", group = "contract" },
+    { scope = "sdk", group = "sdk" },
+    { scope = "backend", group = "backend" },
+    { scope = "frontend", group = "frontend" },
+    { scope = "repl", group = "repl" },
+    { scope = "ci", group = "ci" },
+    { scope = "docs", group = "docs" },
+    { type = "docs", group = "docs" },
+    { type = "ci", group = "ci" },
+    { type = "build", group = "ci" },
+    { type = "chore", group = "misc" },
+    { type = "style", group = "misc" },
+    { type = "refactor", group = "misc" },
+    { type = "perf", group = "misc" },
+    { type = "test", group = "misc" },
+    { type = "feat", group = "misc", breaking = true },
+    { type = "feat", group = "misc" },
+    { type = "fix", group = "misc" },
+    { type = "revert", group = "misc" },
+    { group = "misc" },
+]
+
+# Keep commit order stable (oldest-to-newest within a section is reversed to
+# newest-first by git-cliff; both are deterministic for a given history).
+sort_commits = "oldest"
