@@ -39,6 +39,7 @@ Codes are grouped by domain so SDKs can map coarse categories without parsing va
 | Legal-hold clear (two-phase) | 150–152 | Delayed compliance-hold lift workflow | 150, 152 |
 | Beneficiary rotation | 160–162 | Governed SME address rotation | 160, 162 |
 | Admin handover / funding deadline | 163–164 | `accept_admin` and post-deadline funding | 163, 164 |
+| Runtime limits / custody balance | 165–167 | Investor pagination bounds and contract balance floor at withdrawal | 165, 167 |
 
 See also [`docs/escrow-legal-hold.md`](escrow-legal-hold.md),
 [`docs/ESCROW_BENEFICIARY_ROTATION.md`](ESCROW_BENEFICIARY_ROTATION.md), and
@@ -46,181 +47,102 @@ See also [`docs/escrow-legal-hold.md`](escrow-legal-hold.md),
 
 ## Canonical Reference Table
 
-| Code | Variant | Entrypoint(s) | Trigger | Recommended client action | Emission |
-| ---: | --- | --- | --- | --- | --- |
-| 1 | `AmountMustBePositive` | `init` | `amount <= 0` | Reject input; show invalid invoice amount | typed |
-| 2 | `YieldBpsOutOfRange` | `init` | `yield_bps` not in `0..=10_000` | Fix yield configuration | typed |
-| 3 | `EscrowAlreadyInitialized` | `init` | `DataKey::Escrow` already exists | Do not call `init` again; use read APIs | typed |
-| 4 | `InvoiceIdInvalidLength` | `init` | `invoice_id` length outside `1..=MAX_INVOICE_ID_STRING_LEN` | Fix invoice id length | typed |
-| 5 | `InvoiceIdInvalidCharset` | `init` | `invoice_id` contains characters outside `[A-Za-z0-9_]` | Fix invoice id charset | typed |
-| 6 | `MinContributionNotPositive` | `init` | `min_contribution` configured but `<= 0` | Omit or set a positive floor | typed |
-| 7 | `MinContributionExceedsAmount` | `init` | `min_contribution > amount` (target hint) | Lower floor or raise target | typed |
-| 8 | `MaxUniqueInvestorsNotPositive` | `init` | `max_unique_investors` configured but `<= 0` | Omit or set a positive cap | typed |
-| 9 | `MaxPerInvestorNotPositive` | `init` | `max_per_investor` configured but `<= 0` | Omit or set a positive cap | typed |
-| 10 | `TierYieldOutOfRange` | `init` | tier `yield_bps` not in `0..=10_000` | Fix tier table | typed |
-| 11 | `TierYieldBelowBase` | `init` | tier `yield_bps < base yield_bps` | Raise tier yield or lower base | typed |
-| 12 | `TierLockNotIncreasing` | `init` | tier `min_lock_secs` not strictly increasing | Sort tiers by lock duration | typed |
-| 13 | `TierYieldNotNonDecreasing` | `init` | tier `yield_bps` decreases across tiers | Ensure non-decreasing tier yields | typed |
-| 20 | `EscrowNotInitialized` | `get_escrow`, `load_escrow_require_admin`, `load_escrow_require_sme`, most entrypoints | `DataKey::Escrow` missing | Call `init` first | typed |
-| 21 | `FundingTokenNotSet` | `get_funding_token`, `sweep_terminal_dust`, `refund` | `DataKey::FundingToken` missing | Complete initialization | typed |
-| 22 | `TreasuryNotSet` | `get_treasury`, `sweep_terminal_dust` | `DataKey::Treasury` missing | Complete initialization | typed |
-| 30 | `LegalHoldBlocksTreasuryDustSweep` | `sweep_terminal_dust` | legal hold active | Complete legal-hold clear workflow before sweep | typed |
-| 31 | `SweepAmountNotPositive` | `sweep_terminal_dust` | `amount <= 0` | Pass a positive sweep amount | typed |
-| 32 | `SweepAmountExceedsMax` | `sweep_terminal_dust` | `amount > MAX_DUST_SWEEP_AMOUNT` | Reduce per-call sweep size | typed |
-| 33 | `DustSweepNotTerminal` | `sweep_terminal_dust` | escrow status not terminal (`settled`, `withdrawn`, or `cancelled`) | Wait until terminal state | typed |
-| 34 | `NoFundingTokenBalanceToSweep` | `sweep_terminal_dust` | contract token balance `<= 0` | Nothing to sweep; verify token balance | typed |
-| 35 | `EffectiveSweepAmountZero` | `sweep_terminal_dust` | `min(amount, balance) == 0` | Adjust amount or wait for balance | typed |
-| 36 | `TransferAmountNotPositive` | `transfer_funding_token_with_balance_checks` (via `sweep_terminal_dust`, `refund`) | `amount <= 0` | Fix transfer amount | typed |
-| 37 | `InsufficientTokenBalanceBeforeTransfer` | `transfer_funding_token_with_balance_checks` | sender balance `< amount` | Insufficient escrow balance | typed |
-| 38 | `SenderBalanceUnderflow` | `transfer_funding_token_with_balance_checks` | post-transfer sender delta underflows | Token non-compliant; abort integration | typed |
-| 39 | `RecipientBalanceUnderflow` | `transfer_funding_token_with_balance_checks` | post-transfer recipient delta underflows | Token non-compliant; abort integration | typed |
-| 40 | `SenderBalanceDeltaMismatch` | `transfer_funding_token_with_balance_checks` | sender spent `!= amount` | Token fee/hook detected; use allowlisted token | typed |
-| 41 | `RecipientBalanceDeltaMismatch` | `transfer_funding_token_with_balance_checks` | recipient received `!= amount` | Token fee/hook detected; use allowlisted token | typed |
-| 42 | `SweepExceedsLiabilityFloor` | `sweep_terminal_dust` | `balance - sweep_amt < funded_amount - distributed_principal` | Reduce sweep; wait until liabilities refunded | typed |
-| 50 | `PrimaryAttestationAlreadyBound` | `bind_primary_attestation_hash` | primary hash already stored | Use `append_attestation_digest` for updates | typed |
-| 51 | `AttestationAppendLogCapacityReached` | `append_attestation_digest` | log length `>= MAX_ATTESTATION_APPEND_ENTRIES` | Archive off-chain; log is bounded | typed |
-| 60 | `CollateralAmountNotPositive` | `record_sme_collateral_commitment` | `amount <= 0` | Provide positive metadata amount | typed |
-| 61 | `CollateralAssetEmpty` | `record_sme_collateral_commitment` | asset symbol empty | Provide non-empty asset label | typed |
-| 62 | `CollateralTimestampBackwards` | `record_sme_collateral_commitment` | new timestamp `<` stored timestamp | Use monotonic timestamps | typed |
-| 70 | `InvestorBatchEmpty` | `set_investors_allowlisted` | `investors.len() == 0` | Pass at least one address | typed |
-| 71 | `InvestorBatchTooLarge` | `set_investors_allowlisted` | `investors.len() > MAX_INVESTOR_ALLOWLIST_BATCH` | Split into smaller batches | typed |
-| 72 | `TargetNotPositive` | `update_funding_target` | `new_target <= 0` | Set a positive target | typed |
-| 73 | `TargetUpdateNotOpen` | `update_funding_target` | escrow status `!= 0` (open) | Only update while open | typed |
-| 74 | `TargetBelowFundedAmount` | `update_funding_target` | `new_target < funded_amount` | Target must cover already-funded principal | typed |
-| 75 | `CapLowerNotOpen` | `lower_max_unique_investors` | escrow status `!= 0` | Only lower cap while open | typed |
-| 76 | `NoInvestorCapConfigured` | `lower_max_unique_investors` | no `max_unique_investors` configured | Configure cap at init first | typed |
-| 77 | `NewCapNotLower` | `lower_max_unique_investors` | `new_cap >= current cap` | Pass a strictly lower cap | typed |
-| 78 | `NewCapBelowCurrentFunderCount` | `lower_max_unique_investors` | `new_cap < unique funder count` | Cap cannot evict existing funders | typed |
-| 79 | `MaturityUpdateNotOpen` | `update_maturity` | escrow status `!= 0` | Only update maturity while open | typed |
-| 80 | `NewAdminSameAsCurrent` | `propose_admin` | proposed admin equals current admin | Nominate a different admin | typed |
-| 82 | `FundingBatchEmpty` | `fund_batch` | `entries.len() == 0` | Pass at least one `(investor, amount)` pair | typed |
-| 83 | `FundingBatchTooLarge` | `fund_batch` | `entries.len() > MAX_FUND_BATCH` | Split into smaller batches | typed |
-| 90 | `MigrationVersionMismatch` | `migrate` | stored version `!= from_version` | Pass matching `from_version` | typed |
-| 91 | `AlreadyCurrentSchemaVersion` | `migrate` | `from_version >= SCHEMA_VERSION` | No migration needed | typed |
-| 92 | `NoMigrationPath` | `migrate` | `from_version < SCHEMA_VERSION` and no transform implemented | Redeploy or extend `migrate` | typed |
-| 100 | `FundingAmountNotPositive` | `fund`, `fund_with_commitment` | `amount <= 0` | Pass positive funding amount | typed |
-| 101 | `FundingBelowMinContribution` | `fund`, `fund_with_commitment` | `amount < min_contribution` | Increase deposit to meet floor | typed |
-| 102 | `LegalHoldBlocksFunding` | `fund`, `fund_with_commitment` | legal hold active | Complete legal-hold clear workflow | typed |
-| 103 | `EscrowNotOpenForFunding` | `fund`, `fund_with_commitment` | escrow status `!= 0` | Funding closed; check lifecycle state | typed |
-| 104 | `InvestorNotAllowlisted` | `fund`, `fund_with_commitment` | allowlist active and investor not allowlisted | Add investor to allowlist | typed |
-| 105 | `InvestorContributionOverflow` | `fund`, `fund_with_commitment` | investor contribution addition overflows | Reduce deposit size | typed |
-| 106 | `InvestorContributionExceedsCap` | `fund`, `fund_with_commitment` | contribution exceeds `max_per_investor` | Reduce deposit or raise cap at init | typed |
-| 107 | `UniqueInvestorCapReached` | `fund`, `fund_with_commitment` | new investor and `unique funder count >= max_unique_investors` | Cap reached; wait or use existing investor | typed |
-| 108 | `TieredSecondDeposit` | `fund_with_commitment` | investor already has principal and calls `fund_with_commitment` again | Use `fund()` for additional principal | typed |
-| 109 | `InvestorClaimTimeOverflow` | `fund_with_commitment` | `timestamp + lock_secs` overflows | Reduce lock duration | typed |
-| 110 | `FundedAmountOverflow` | `fund`, `fund_with_commitment`, `fund_batch` | `funded_amount + amount` overflows | Reduce deposit size | typed |
-| 111 | `CommitmentLockExceedsMaturity` | `fund_with_commitment` | `now + committed_lock_secs > maturity` (when maturity > 0) | Shorten lock or extend maturity before deposit | typed |
-| 120 | `LegalHoldBlocksSettlement` | `settle` | legal hold active | Complete legal-hold clear workflow | typed |
-| 121 | `SettlementNotFunded` | `settle` | escrow status `!= 1` (funded) | Fund escrow before settlement | typed |
-| 122 | `MaturityNotReached` | `settle` | `ledger.timestamp() < maturity` (when maturity > 0) | Wait until maturity timestamp | typed |
-| 123 | `LegalHoldBlocksWithdrawal` | `withdraw` | legal hold active | Complete legal-hold clear workflow | typed |
-| 124 | `WithdrawalNotFunded` | `withdraw` | escrow status `!= 1` | Fund escrow before withdrawal | typed |
-| 125 | `LegalHoldBlocksInvestorClaims` | `claim_investor_payout` | legal hold active | Complete legal-hold clear workflow | typed |
-| 126 | `NoContributionToClaim` | `claim_investor_payout` | investor contribution `== 0` | Caller is not a funder | typed |
-| 127 | `InvestorClaimNotSettled` | `claim_investor_payout` | escrow not settled | Wait for settlement | typed |
-| 128 | `InvestorCommitmentLockNotExpired` | `claim_investor_payout` | `ledger.timestamp() < claim_not_before` | Wait for tier lock to expire | typed |
-| 129 | `ComputePayoutArithmeticOverflow` | `compute_investor_payout`, `claim_investor_payout` | checked multiply/divide overflow in payout math | Escalate; values exceed safe range | typed |
-| 140 | `LegalHoldBlocksCancelFunding` | `cancel_funding` | legal hold active | Complete legal-hold clear workflow | typed |
-| 141 | `CancelFundingNotOpen` | `cancel_funding` | escrow status `!= 0` | Only cancel while open | typed |
-| 142 | `RefundNotCancelled` | `refund` | escrow status `!= 4` (cancelled) | Cancel funding first | typed |
-| 143 | `NoContributionToRefund` | `refund` | investor contribution `== 0` | Caller has nothing to refund | typed |
-| 150 | `LegalHoldClearRequestMissing` | `set_legal_hold(false)`, `clear_legal_hold` | clearing with non-zero delay but no prior `request_clear_legal_hold` | Call `request_clear_legal_hold` first | typed |
-| 151 | `LegalHoldClearNotReady` | `set_legal_hold(false)`, `clear_legal_hold` | `ledger.timestamp() < clearable_at` | Wait until clear delay elapses | typed |
-| 152 | `LegalHoldClearDelayOverflow` | `request_clear_legal_hold` | `timestamp + delay` overflows `u64` | Reduce delay or timestamp | typed |
-| 160 | `LegalHoldBlocksBeneficiaryRotation` | `rotate_beneficiary` | legal hold active | Clear hold before rotation | typed |
-| 161 | `RotationNotOpen` | `rotate_beneficiary` | status not `0` (open) or `1` (funded) | Rotation only before settlement | typed |
-| 162 | `NewSmeSameAsCurrent` | `rotate_beneficiary` | `new_sme == current sme_address` | Pass a different beneficiary | typed |
-| 163 | `NoPendingAdmin` | `accept_admin` | no pending admin nomination stored | Call `propose_admin` first | typed |
-| 164 | `FundingDeadlinePassed` | `init`, `fund`, `fund_with_commitment`, `fund_batch` | `funding_deadline` configured and `ledger.timestamp()` past deadline | Funding window closed; do not retry deposits | typed |
+<!-- generated:error-reference:start -->
+Rows below are generated from the `EscrowError` enum in `escrow/src/lib.rs`
+(SHA-256 `36592ac6e006`). Curated per-code notes come from
+`docs/generated/error-notes.json`; regenerate with
+`python3 scripts/generate_contract_surface.py`.
 
-### Legacy panic strings (migration aid)
-
-| Code | Legacy failure |
-| ---: | --- |
-| 1 | `Amount must be positive` |
-| 2 | `yield_bps must be between 0 and 10_000` |
-| 3 | `Escrow already initialized` |
-| 4 | `invoice_id length must be 1..=MAX_INVOICE_ID_STRING_LEN` |
-| 5 | `invoice_id must be [A-Za-z0-9_] only` |
-| 6 | `min_contribution must be positive when configured` |
-| 7 | `min_contribution cannot exceed initial invoice amount / target hint` |
-| 8 | `max_unique_investors must be positive when configured` |
-| 9 | `max_per_investor must be positive when configured` |
-| 10 | `tier yield_bps must be 0..=10_000` |
-| 11 | `tier yield_bps must be >= base yield_bps` |
-| 12 | `tiers must have strictly increasing min_lock_secs` |
-| 13 | `tiers must have non-decreasing yield_bps` |
-| 20 | `Escrow not initialized` |
-| 21 | `Funding token not set` |
-| 22 | `Treasury not set` |
-| 30 | `Legal hold blocks treasury dust sweep` |
-| 31 | `sweep amount must be positive` |
-| 32 | `sweep amount exceeds MAX_DUST_SWEEP_AMOUNT` |
-| 33 | `dust sweep only in terminal states` |
-| 34 | `no funding token balance to sweep` |
-| 35 | `effective sweep amount is zero` |
-| 36 | `transfer amount must be positive` |
-| 37 | `insufficient token balance before transfer` |
-| 38 | `balance underflow on sender` |
-| 39 | `balance underflow on recipient` |
-| 40 | `sender balance delta must equal transfer amount` |
-| 41 | `recipient balance delta must equal transfer amount` |
-| 42 | `sweep would exceed liability floor` |
-| 50 | `primary attestation already bound` |
-| 51 | `attestation append log capacity reached` |
-| 60 | `Collateral amount must be positive` |
-| 61 | `Collateral asset symbol must not be empty` |
-| 62 | `Collateral commitment timestamp must not go backward` |
-| 70 | `investors vector must be non-empty` |
-| 71 | `investors vector length exceeds MAX_INVESTOR_ALLOWLIST_BATCH` |
-| 72 | `Target must be strictly positive` |
-| 73 | `Target can only be updated in Open state` |
-| 74 | `Target cannot be less than already funded amount` |
-| 75 | `Cap can only be lowered in Open state` |
-| 76 | `no investor cap configured` |
-| 77 | `new cap must be strictly lower than current cap` |
-| 78 | `new cap cannot be below current unique funder count` |
-| 79 | `Maturity can only be updated in Open state` |
-| 80 | `New admin must differ from current admin` |
-| 82 | `fund_batch entries vector must be non-empty` |
-| 83 | `fund_batch entries vector length exceeds MAX_FUND_BATCH` |
-| 90 | `from_version does not match stored version` |
-| 91 | `Already at current schema version` |
-| 92 | `No migration path from version 0 - extend migrate or redeploy` |
-| 100 | `Funding amount must be positive` |
-| 101 | `funding amount below min_contribution floor` |
-| 102 | `Legal hold blocks new funding while active` |
-| 103 | `Escrow not open for funding` |
-| 104 | `Investor not on allowlist` |
-| 105 | `investor contribution overflow` |
-| 106 | `investor contribution exceeds max_per_investor cap` |
-| 107 | `unique investor cap reached` |
-| 108 | `Additional principal after a tiered first deposit must use fund()` |
-| 109 | `investor claim time overflow` |
-| 110 | `funded_amount overflow` |
-| 111 | `commitment lock exceeds escrow maturity` |
-| 120 | `Legal hold blocks settlement finalization` |
-| 121 | `Escrow must be funded before settlement` |
-| 122 | `Escrow has not yet reached maturity` |
-| 123 | `Legal hold blocks SME withdrawal` |
-| 124 | `Escrow must be funded before withdrawal` |
-| 125 | `Legal hold blocks investor claims` |
-| 126 | `Address has no contribution to claim` |
-| 127 | `Escrow must be settled before investor claim` |
-| 128 | `Investor commitment lock not expired` |
-| 129 | `compute_investor_payout: arithmetic overflow` |
-| 140 | `Legal hold blocks cancel_funding` |
-| 141 | `cancel_funding only allowed in Open state` |
-| 142 | `refund only allowed in Cancelled state` |
-| 143 | `no contribution to refund` |
-| 150 | `legal hold clear requested but clearable_at not set` |
-| 151 | `legal hold clear delay has not elapsed` |
-| 152 | `legal hold clear delay overflow` |
-| 160 | `Legal hold blocks beneficiary rotation` |
-| 161 | `Beneficiary rotation not permitted in current escrow state` |
-| 162 | `New SME address must differ from current beneficiary` |
-| 163 | `No pending admin` |
-| 164 | `Funding deadline has passed` |
+| Code | Variant | Description | Entrypoint(s) | Trigger | Recommended client action | Emission |
+| ---: | --- | --- | --- | --- | --- | --- |
+| 1 | `AmountMustBePositive` | `LiquifactEscrow::init` rejected a non-positive invoice amount. | init | amount <= 0 | Reject input; show invalid invoice amount | typed |
+| 2 | `YieldBpsOutOfRange` | `LiquifactEscrow::init` rejected `yield_bps` outside `0..=10_000`. | init | yield_bps not in 0..=10_000 | Fix yield configuration | typed |
+| 3 | `EscrowAlreadyInitialized` | `LiquifactEscrow::init` called when escrow storage already exists. | init | DataKey::Escrow already exists | Do not call init again; use read APIs | typed |
+| 4 | `InvoiceIdInvalidLength` | `LiquifactEscrow::init` rejected an `invoice_id` outside the allowed length range. | init | invoice_id length outside 1..=MAX_INVOICE_ID_STRING_LEN | Fix invoice id length | typed |
+| 5 | `InvoiceIdInvalidCharset` | `LiquifactEscrow::init` rejected an `invoice_id` with disallowed characters. | init | invoice_id contains characters outside [A-Za-z0-9_] | Fix invoice id charset | typed |
+| 6 | `MinContributionNotPositive` | `LiquifactEscrow::init` configured `min_contribution` but it is not positive. | init | min_contribution configured but <= 0 | Omit or set a positive floor | typed |
+| 7 | `MinContributionExceedsAmount` | `LiquifactEscrow::init` configured `min_contribution` above the target hint. | init | min_contribution > amount (target hint) | Lower floor or raise target | typed |
+| 8 | `MaxUniqueInvestorsNotPositive` | `LiquifactEscrow::init` configured `max_unique_investors` but it is not positive. | init | max_unique_investors configured but <= 0 | Omit or set a positive cap | typed |
+| 9 | `MaxPerInvestorNotPositive` | `LiquifactEscrow::init` configured `max_per_investor` but it is not positive. | init | max_per_investor configured but <= 0 | Omit or set a positive cap | typed |
+| 10 | `TierYieldOutOfRange` | `LiquifactEscrow::init` rejected a tier with `yield_bps` outside `0..=10_000`. | init | tier yield_bps not in 0..=10_000 | Fix tier table | typed |
+| 11 | `TierYieldBelowBase` | `LiquifactEscrow::init` rejected a tier yield below the base `yield_bps`. | init | tier yield_bps < base yield_bps | Raise tier yield or lower base | typed |
+| 12 | `TierLockNotIncreasing` | `LiquifactEscrow::init` rejected tiers whose `min_lock_secs` are not strictly increasing. | init | tier min_lock_secs not strictly increasing | Sort tiers by lock duration | typed |
+| 13 | `TierYieldNotNonDecreasing` | `LiquifactEscrow::init` rejected tiers whose `yield_bps` decrease across tiers. | init | tier yield_bps decreases across tiers | Ensure non-decreasing tier yields | typed |
+| 20 | `EscrowNotInitialized` | Escrow storage is missing; entrypoint requires prior `LiquifactEscrow::init`. | get_escrow, load_escrow_require_admin, load_escrow_require_sme, most entrypoints | DataKey::Escrow missing | Call init first | typed |
+| 21 | `FundingTokenNotSet` | `DataKey::FundingToken` is unset (escrow not fully initialized). | get_funding_token, sweep_terminal_dust, refund | DataKey::FundingToken missing | Complete initialization | typed |
+| 22 | `TreasuryNotSet` | `DataKey::Treasury` is unset (escrow not fully initialized). | get_treasury, sweep_terminal_dust | DataKey::Treasury missing | Complete initialization | typed |
+| 30 | `LegalHoldBlocksTreasuryDustSweep` | `LiquifactEscrow::sweep_terminal_dust` blocked while a legal hold is active. | sweep_terminal_dust | legal hold active | Complete legal-hold clear workflow before sweep | typed |
+| 31 | `SweepAmountNotPositive` | `LiquifactEscrow::sweep_terminal_dust` received a non-positive sweep amount. | sweep_terminal_dust | amount <= 0 | Pass a positive sweep amount | typed |
+| 32 | `SweepAmountExceedsMax` | `LiquifactEscrow::sweep_terminal_dust` exceeded `MAX_DUST_SWEEP_AMOUNT`. | sweep_terminal_dust | amount > MAX_DUST_SWEEP_AMOUNT | Reduce per-call sweep size | typed |
+| 33 | `DustSweepNotTerminal` | `LiquifactEscrow::sweep_terminal_dust` called before a terminal escrow status. | sweep_terminal_dust | escrow status not terminal (settled, withdrawn, or cancelled) | Wait until terminal state | typed |
+| 34 | `NoFundingTokenBalanceToSweep` | `LiquifactEscrow::sweep_terminal_dust` found no funding-token balance to sweep. | sweep_terminal_dust | contract token balance <= 0 | Nothing to sweep; verify token balance | typed |
+| 35 | `EffectiveSweepAmountZero` | `LiquifactEscrow::sweep_terminal_dust` computed an effective sweep amount of zero. | sweep_terminal_dust | min(amount, balance) == 0 | Adjust amount or wait for balance | typed |
+| 36 | `TransferAmountNotPositive` | Token transfer wrapper received a non-positive amount (see `external_calls`). | transfer_funding_token_with_balance_checks (via sweep_terminal_dust, refund) | amount <= 0 | Fix transfer amount | typed |
+| 37 | `InsufficientTokenBalanceBeforeTransfer` | Token transfer wrapper found insufficient sender balance before transfer. | transfer_funding_token_with_balance_checks | sender balance < amount | Insufficient escrow balance | typed |
+| 38 | `SenderBalanceUnderflow` | Token transfer wrapper detected sender balance delta underflow. | transfer_funding_token_with_balance_checks | post-transfer sender delta underflows | Token non-compliant; abort integration | typed |
+| 39 | `RecipientBalanceUnderflow` | Token transfer wrapper detected recipient balance delta underflow. | transfer_funding_token_with_balance_checks | post-transfer recipient delta underflows | Token non-compliant; abort integration | typed |
+| 40 | `SenderBalanceDeltaMismatch` | Token transfer wrapper detected sender spent amount differs from requested transfer. | transfer_funding_token_with_balance_checks | sender spent != amount | Token fee/hook detected; use allowlisted token | typed |
+| 41 | `RecipientBalanceDeltaMismatch` | Token transfer wrapper detected recipient received amount differs from requested transfer. | transfer_funding_token_with_balance_checks | recipient received != amount | Token fee/hook detected; use allowlisted token | typed |
+| 42 | `SweepExceedsLiabilityFloor` | Sweep would reduce the contract balance below outstanding investor liabilities. | sweep_terminal_dust | balance - sweep_amt < funded_amount - distributed_principal | Reduce sweep; wait until liabilities refunded | typed |
+| 50 | `PrimaryAttestationAlreadyBound` | `LiquifactEscrow::bind_primary_attestation_hash` called when a primary hash exists. | bind_primary_attestation_hash | primary hash already stored | Use append_attestation_digest for updates | typed |
+| 51 | `AttestationAppendLogCapacityReached` | `LiquifactEscrow::append_attestation_digest` exceeded `MAX_ATTESTATION_APPEND_ENTRIES`. | append_attestation_digest | log length >= MAX_ATTESTATION_APPEND_ENTRIES | Archive off-chain; log is bounded | typed |
+| 60 | `CollateralAmountNotPositive` | `LiquifactEscrow::record_sme_collateral_commitment` received a non-positive amount. | record_sme_collateral_commitment | amount <= 0 | Provide positive metadata amount | typed |
+| 61 | `CollateralAssetEmpty` | `LiquifactEscrow::record_sme_collateral_commitment` received an empty asset symbol. | record_sme_collateral_commitment | asset symbol empty | Provide non-empty asset label | typed |
+| 62 | `CollateralTimestampBackwards` | `LiquifactEscrow::record_sme_collateral_commitment` received a timestamp before the stored record. | record_sme_collateral_commitment | new timestamp < stored timestamp | Use monotonic timestamps | typed |
+| 70 | `InvestorBatchEmpty` | `LiquifactEscrow::set_investors_allowlisted` received an empty batch. | set_investors_allowlisted | investors.len() == 0 | Pass at least one address | typed |
+| 71 | `InvestorBatchTooLarge` | `LiquifactEscrow::set_investors_allowlisted` exceeded `MAX_INVESTOR_ALLOWLIST_BATCH`. | set_investors_allowlisted | investors.len() > MAX_INVESTOR_ALLOWLIST_BATCH | Split into smaller batches | typed |
+| 72 | `TargetNotPositive` | `LiquifactEscrow::update_funding_target` received a non-positive target. | update_funding_target | new_target <= 0 | Set a positive target | typed |
+| 73 | `TargetUpdateNotOpen` | `LiquifactEscrow::update_funding_target` called while escrow is not open. | update_funding_target | escrow status != 0 (open) | Only update while open | typed |
+| 74 | `TargetBelowFundedAmount` | `LiquifactEscrow::update_funding_target` set target below already-funded principal. | update_funding_target | new_target < funded_amount | Target must cover already-funded principal | typed |
+| 75 | `CapLowerNotOpen` | `LiquifactEscrow::lower_max_unique_investors` called while escrow is not open. | lower_max_unique_investors | escrow status != 0 | Only lower cap while open | typed |
+| 76 | `NoInvestorCapConfigured` | `LiquifactEscrow::lower_max_unique_investors` called with no investor cap configured. | lower_max_unique_investors | no max_unique_investors configured | Configure cap at init first | typed |
+| 77 | `NewCapNotLower` | `LiquifactEscrow::lower_max_unique_investors` did not strictly lower the cap. | lower_max_unique_investors | new_cap >= current cap | Pass a strictly lower cap | typed |
+| 78 | `NewCapBelowCurrentFunderCount` | `LiquifactEscrow::lower_max_unique_investors` set cap below current unique funder count. | lower_max_unique_investors | new_cap < unique funder count | Cap cannot evict existing funders | typed |
+| 79 | `MaturityUpdateNotOpen` | `LiquifactEscrow::update_maturity` called while escrow is not open. | update_maturity | escrow status != 0 | Only update maturity while open | typed |
+| 80 | `NewAdminSameAsCurrent` | `LiquifactEscrow::propose_admin` nominated the current admin address. | propose_admin | proposed admin equals current admin | Nominate a different admin | typed |
+| 82 | `FundingBatchEmpty` | `LiquifactEscrow::fund_batch` received an empty entries vector. | fund_batch | entries.len() == 0 | Pass at least one (investor, amount) pair | typed |
+| 83 | `FundingBatchTooLarge` | `LiquifactEscrow::fund_batch` exceeded `MAX_FUND_BATCH`. | fund_batch | entries.len() > MAX_FUND_BATCH | Split into smaller batches | typed |
+| 90 | `MigrationVersionMismatch` | `LiquifactEscrow::migrate` `from_version` does not match stored version. | migrate | stored version != from_version | Pass matching from_version | typed |
+| 91 | `AlreadyCurrentSchemaVersion` | `LiquifactEscrow::migrate` called at or above `SCHEMA_VERSION`. | migrate | from_version >= SCHEMA_VERSION | No migration needed | typed |
+| 92 | `NoMigrationPath` | `LiquifactEscrow::migrate` has no implemented path from the requested version. | migrate | from_version < SCHEMA_VERSION and no transform implemented | Redeploy or extend migrate | typed |
+| 100 | `FundingAmountNotPositive` | `LiquifactEscrow::fund` / `LiquifactEscrow::fund_with_commitment` received non-positive amount. | fund, fund_with_commitment | amount <= 0 | Pass positive funding amount | typed |
+| 101 | `FundingBelowMinContribution` | Funding amount is below configured `min_contribution`. | fund, fund_with_commitment | amount < min_contribution | Increase deposit to meet floor | typed |
+| 102 | `LegalHoldBlocksFunding` | Funding blocked while a legal hold is active. | fund, fund_with_commitment | legal hold active | Complete legal-hold clear workflow | typed |
+| 103 | `EscrowNotOpenForFunding` | Funding attempted while escrow is not in open status. | fund, fund_with_commitment | escrow status != 0 | Funding closed; check lifecycle state | typed |
+| 104 | `InvestorNotAllowlisted` | Allowlist gate active and investor address is not allowlisted. | fund, fund_with_commitment | allowlist active and investor not allowlisted | Add investor to allowlist | typed |
+| 105 | `InvestorContributionOverflow` | Adding funding would overflow the investor's stored contribution. | fund, fund_with_commitment | investor contribution addition overflows | Reduce deposit size | typed |
+| 106 | `InvestorContributionExceedsCap` | Funding would exceed configured `max_per_investor`. | fund, fund_with_commitment | contribution exceeds max_per_investor | Reduce deposit or raise cap at init | typed |
+| 107 | `UniqueInvestorCapReached` | A new investor would exceed configured `max_unique_investors`. | fund, fund_with_commitment | new investor and unique funder count >= max_unique_investors | Cap reached; wait or use existing investor | typed |
+| 108 | `TieredSecondDeposit` | `LiquifactEscrow::fund_with_commitment` called after investor already has principal. | fund_with_commitment | investor already has principal and calls fund_with_commitment again | Use fund() for additional principal | typed |
+| 109 | `InvestorClaimTimeOverflow` | Computing investor claim-not-before timestamp would overflow. | fund_with_commitment | timestamp + lock_secs overflows | Reduce lock duration | typed |
+| 110 | `FundedAmountOverflow` | Adding funding would overflow escrow `funded_amount`. | fund, fund_with_commitment, fund_batch | funded_amount + amount overflows | Reduce deposit size | typed |
+| 111 | `CommitmentLockExceedsMaturity` | Commitment lock would push `now + committed_lock_secs` past the escrow maturity. | fund_with_commitment | now + committed_lock_secs > maturity (when maturity > 0) | Shorten lock or extend maturity before deposit | typed |
+| 120 | `LegalHoldBlocksSettlement` | `LiquifactEscrow::settle` blocked while a legal hold is active. | settle | legal hold active | Complete legal-hold clear workflow | typed |
+| 121 | `SettlementNotFunded` | `LiquifactEscrow::settle` called before escrow reached funded status. | settle | escrow status != 1 (funded) | Fund escrow before settlement | typed |
+| 122 | `MaturityNotReached` | `LiquifactEscrow::settle` called before configured maturity timestamp. | settle | ledger.timestamp() < maturity (when maturity > 0) | Wait until maturity timestamp | typed |
+| 123 | `LegalHoldBlocksWithdrawal` | `LiquifactEscrow::withdraw` blocked while a legal hold is active. | withdraw | legal hold active | Complete legal-hold clear workflow | typed |
+| 124 | `WithdrawalNotFunded` | `LiquifactEscrow::withdraw` called before escrow reached funded status. | withdraw | escrow status != 1 | Fund escrow before withdrawal | typed |
+| 125 | `LegalHoldBlocksInvestorClaims` | `LiquifactEscrow::claim_investor_payout` blocked while a legal hold is active. | claim_investor_payout | legal hold active | Complete legal-hold clear workflow | typed |
+| 126 | `NoContributionToClaim` | `LiquifactEscrow::claim_investor_payout` for an address with zero contribution. | claim_investor_payout | investor contribution == 0 | Caller is not a funder | typed |
+| 127 | `InvestorClaimNotSettled` | `LiquifactEscrow::claim_investor_payout` before escrow is settled. | claim_investor_payout | escrow not settled | Wait for settlement | typed |
+| 128 | `InvestorCommitmentLockNotExpired` | `LiquifactEscrow::claim_investor_payout` before tier commitment lock expires. | claim_investor_payout | ledger.timestamp() < claim_not_before | Wait for tier lock to expire | typed |
+| 129 | `ComputePayoutArithmeticOverflow` | Checked arithmetic overflow in `LiquifactEscrow::compute_investor_payout`. | compute_investor_payout, claim_investor_payout | checked multiply/divide overflow in payout math | Escalate; values exceed safe range | typed |
+| 140 | `LegalHoldBlocksCancelFunding` | `LiquifactEscrow::cancel_funding` blocked while a legal hold is active. | cancel_funding | legal hold active | Complete legal-hold clear workflow | typed |
+| 141 | `CancelFundingNotOpen` | `LiquifactEscrow::cancel_funding` called while escrow is not open. | cancel_funding | escrow status != 0 | Only cancel while open | typed |
+| 142 | `RefundNotCancelled` | `LiquifactEscrow::refund` called while escrow is not cancelled. | refund | escrow status != 4 (cancelled) | Cancel funding first | typed |
+| 143 | `NoContributionToRefund` | `LiquifactEscrow::refund` for an address with zero contribution. | refund | investor contribution == 0 | Caller has nothing to refund | typed |
+| 150 | `LegalHoldClearRequestMissing` | `clear_legal_hold` was called without a prior `request_legal_hold_clear`. | set_legal_hold(false), clear_legal_hold | clearing with non-zero delay but no prior request_clear_legal_hold | Call request_clear_legal_hold first | typed |
+| 151 | `LegalHoldClearNotReady` | The two-phase legal-hold clear delay has not elapsed yet. | set_legal_hold(false), clear_legal_hold | ledger.timestamp() < clearable_at | Wait until clear delay elapses | typed |
+| 152 | `LegalHoldClearDelayOverflow` | Computing the legal-hold clear ready-at timestamp would overflow. | request_clear_legal_hold | timestamp + delay overflows u64 | Reduce delay or timestamp | typed |
+| 160 | `LegalHoldBlocksBeneficiaryRotation` | A legal hold blocks rotating the beneficiary (SME) address. | rotate_beneficiary | legal hold active | Clear hold before rotation | typed |
+| 161 | `RotationNotOpen` | Beneficiary rotation was attempted while the escrow was not in a pre-settlement state (`status` must be 0 = open or 1 = funded). | rotate_beneficiary | status not 0 (open) or 1 (funded) | Rotation only before settlement | typed |
+| 162 | `NewSmeSameAsCurrent` / `YieldSlippageDetected` | The proposed new SME address is identical to the current beneficiary. | rotate_beneficiary | new_sme == current sme_address | Pass a different beneficiary | typed |
+| 163 | `NoPendingAdmin` / `YieldSlippageThresholdOutOfRange` | Attempted to accept admin role when no pending admin exists. | accept_admin | no pending admin nomination stored | Call propose_admin first | typed |
+| 164 | `FundingDeadlinePassed` | Funding deadline has passed, new deposits are rejected. | init, fund, fund_with_commitment, fund_batch | funding_deadline configured and ledger.timestamp() past deadline | Funding window closed; do not retry deposits | typed |
+| 165 | `PaginationLimitZero` | `LiquifactEscrow::list_investors` received a `limit` of zero. | list_investors | limit argument is zero | Pass a limit of at least 1 | typed |
+| 166 | `PaginationLimitExceedsMax` | `LiquifactEscrow::list_investors` `limit` exceeds `MAX_INVESTOR_PAGE_SIZE`. | list_investors | limit exceeds MAX_INVESTOR_PAGE_SIZE | Page with a smaller limit | typed |
+| 167 | `InsufficientContractBalance` | The contract's funding-token balance is less than `funded_amount` at withdraw time. | withdraw | contract token balance below funded_amount | Fund the contract before SME withdrawal | typed |
+<!-- generated:error-reference:end -->
 
 ## Client Guidance
 

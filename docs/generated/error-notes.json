@@ -1,0 +1,524 @@
+{
+  "1": {
+    "entrypoints": "init",
+    "trigger": "amount <= 0",
+    "action": "Reject input; show invalid invoice amount",
+    "emission": "typed"
+  },
+  "2": {
+    "entrypoints": "init",
+    "trigger": "yield_bps not in 0..=10_000",
+    "action": "Fix yield configuration",
+    "emission": "typed"
+  },
+  "3": {
+    "entrypoints": "init",
+    "trigger": "DataKey::Escrow already exists",
+    "action": "Do not call init again; use read APIs",
+    "emission": "typed"
+  },
+  "4": {
+    "entrypoints": "init",
+    "trigger": "invoice_id length outside 1..=MAX_INVOICE_ID_STRING_LEN",
+    "action": "Fix invoice id length",
+    "emission": "typed"
+  },
+  "5": {
+    "entrypoints": "init",
+    "trigger": "invoice_id contains characters outside [A-Za-z0-9_]",
+    "action": "Fix invoice id charset",
+    "emission": "typed"
+  },
+  "6": {
+    "entrypoints": "init",
+    "trigger": "min_contribution configured but <= 0",
+    "action": "Omit or set a positive floor",
+    "emission": "typed"
+  },
+  "7": {
+    "entrypoints": "init",
+    "trigger": "min_contribution > amount (target hint)",
+    "action": "Lower floor or raise target",
+    "emission": "typed"
+  },
+  "8": {
+    "entrypoints": "init",
+    "trigger": "max_unique_investors configured but <= 0",
+    "action": "Omit or set a positive cap",
+    "emission": "typed"
+  },
+  "9": {
+    "entrypoints": "init",
+    "trigger": "max_per_investor configured but <= 0",
+    "action": "Omit or set a positive cap",
+    "emission": "typed"
+  },
+  "10": {
+    "entrypoints": "init",
+    "trigger": "tier yield_bps not in 0..=10_000",
+    "action": "Fix tier table",
+    "emission": "typed"
+  },
+  "11": {
+    "entrypoints": "init",
+    "trigger": "tier yield_bps < base yield_bps",
+    "action": "Raise tier yield or lower base",
+    "emission": "typed"
+  },
+  "12": {
+    "entrypoints": "init",
+    "trigger": "tier min_lock_secs not strictly increasing",
+    "action": "Sort tiers by lock duration",
+    "emission": "typed"
+  },
+  "13": {
+    "entrypoints": "init",
+    "trigger": "tier yield_bps decreases across tiers",
+    "action": "Ensure non-decreasing tier yields",
+    "emission": "typed"
+  },
+  "20": {
+    "entrypoints": "get_escrow, load_escrow_require_admin, load_escrow_require_sme, most entrypoints",
+    "trigger": "DataKey::Escrow missing",
+    "action": "Call init first",
+    "emission": "typed"
+  },
+  "21": {
+    "entrypoints": "get_funding_token, sweep_terminal_dust, refund",
+    "trigger": "DataKey::FundingToken missing",
+    "action": "Complete initialization",
+    "emission": "typed"
+  },
+  "22": {
+    "entrypoints": "get_treasury, sweep_terminal_dust",
+    "trigger": "DataKey::Treasury missing",
+    "action": "Complete initialization",
+    "emission": "typed"
+  },
+  "30": {
+    "entrypoints": "sweep_terminal_dust",
+    "trigger": "legal hold active",
+    "action": "Complete legal-hold clear workflow before sweep",
+    "emission": "typed"
+  },
+  "31": {
+    "entrypoints": "sweep_terminal_dust",
+    "trigger": "amount <= 0",
+    "action": "Pass a positive sweep amount",
+    "emission": "typed"
+  },
+  "32": {
+    "entrypoints": "sweep_terminal_dust",
+    "trigger": "amount > MAX_DUST_SWEEP_AMOUNT",
+    "action": "Reduce per-call sweep size",
+    "emission": "typed"
+  },
+  "33": {
+    "entrypoints": "sweep_terminal_dust",
+    "trigger": "escrow status not terminal (settled, withdrawn, or cancelled)",
+    "action": "Wait until terminal state",
+    "emission": "typed"
+  },
+  "34": {
+    "entrypoints": "sweep_terminal_dust",
+    "trigger": "contract token balance <= 0",
+    "action": "Nothing to sweep; verify token balance",
+    "emission": "typed"
+  },
+  "35": {
+    "entrypoints": "sweep_terminal_dust",
+    "trigger": "min(amount, balance) == 0",
+    "action": "Adjust amount or wait for balance",
+    "emission": "typed"
+  },
+  "36": {
+    "entrypoints": "transfer_funding_token_with_balance_checks (via sweep_terminal_dust, refund)",
+    "trigger": "amount <= 0",
+    "action": "Fix transfer amount",
+    "emission": "typed"
+  },
+  "37": {
+    "entrypoints": "transfer_funding_token_with_balance_checks",
+    "trigger": "sender balance < amount",
+    "action": "Insufficient escrow balance",
+    "emission": "typed"
+  },
+  "38": {
+    "entrypoints": "transfer_funding_token_with_balance_checks",
+    "trigger": "post-transfer sender delta underflows",
+    "action": "Token non-compliant; abort integration",
+    "emission": "typed"
+  },
+  "39": {
+    "entrypoints": "transfer_funding_token_with_balance_checks",
+    "trigger": "post-transfer recipient delta underflows",
+    "action": "Token non-compliant; abort integration",
+    "emission": "typed"
+  },
+  "40": {
+    "entrypoints": "transfer_funding_token_with_balance_checks",
+    "trigger": "sender spent != amount",
+    "action": "Token fee/hook detected; use allowlisted token",
+    "emission": "typed"
+  },
+  "41": {
+    "entrypoints": "transfer_funding_token_with_balance_checks",
+    "trigger": "recipient received != amount",
+    "action": "Token fee/hook detected; use allowlisted token",
+    "emission": "typed"
+  },
+  "42": {
+    "entrypoints": "sweep_terminal_dust",
+    "trigger": "balance - sweep_amt < funded_amount - distributed_principal",
+    "action": "Reduce sweep; wait until liabilities refunded",
+    "emission": "typed"
+  },
+  "50": {
+    "entrypoints": "bind_primary_attestation_hash",
+    "trigger": "primary hash already stored",
+    "action": "Use append_attestation_digest for updates",
+    "emission": "typed"
+  },
+  "51": {
+    "entrypoints": "append_attestation_digest",
+    "trigger": "log length >= MAX_ATTESTATION_APPEND_ENTRIES",
+    "action": "Archive off-chain; log is bounded",
+    "emission": "typed"
+  },
+  "60": {
+    "entrypoints": "record_sme_collateral_commitment",
+    "trigger": "amount <= 0",
+    "action": "Provide positive metadata amount",
+    "emission": "typed"
+  },
+  "61": {
+    "entrypoints": "record_sme_collateral_commitment",
+    "trigger": "asset symbol empty",
+    "action": "Provide non-empty asset label",
+    "emission": "typed"
+  },
+  "62": {
+    "entrypoints": "record_sme_collateral_commitment",
+    "trigger": "new timestamp < stored timestamp",
+    "action": "Use monotonic timestamps",
+    "emission": "typed"
+  },
+  "70": {
+    "entrypoints": "set_investors_allowlisted",
+    "trigger": "investors.len() == 0",
+    "action": "Pass at least one address",
+    "emission": "typed"
+  },
+  "71": {
+    "entrypoints": "set_investors_allowlisted",
+    "trigger": "investors.len() > MAX_INVESTOR_ALLOWLIST_BATCH",
+    "action": "Split into smaller batches",
+    "emission": "typed"
+  },
+  "72": {
+    "entrypoints": "update_funding_target",
+    "trigger": "new_target <= 0",
+    "action": "Set a positive target",
+    "emission": "typed"
+  },
+  "73": {
+    "entrypoints": "update_funding_target",
+    "trigger": "escrow status != 0 (open)",
+    "action": "Only update while open",
+    "emission": "typed"
+  },
+  "74": {
+    "entrypoints": "update_funding_target",
+    "trigger": "new_target < funded_amount",
+    "action": "Target must cover already-funded principal",
+    "emission": "typed"
+  },
+  "75": {
+    "entrypoints": "lower_max_unique_investors",
+    "trigger": "escrow status != 0",
+    "action": "Only lower cap while open",
+    "emission": "typed"
+  },
+  "76": {
+    "entrypoints": "lower_max_unique_investors",
+    "trigger": "no max_unique_investors configured",
+    "action": "Configure cap at init first",
+    "emission": "typed"
+  },
+  "77": {
+    "entrypoints": "lower_max_unique_investors",
+    "trigger": "new_cap >= current cap",
+    "action": "Pass a strictly lower cap",
+    "emission": "typed"
+  },
+  "78": {
+    "entrypoints": "lower_max_unique_investors",
+    "trigger": "new_cap < unique funder count",
+    "action": "Cap cannot evict existing funders",
+    "emission": "typed"
+  },
+  "79": {
+    "entrypoints": "update_maturity",
+    "trigger": "escrow status != 0",
+    "action": "Only update maturity while open",
+    "emission": "typed"
+  },
+  "80": {
+    "entrypoints": "propose_admin",
+    "trigger": "proposed admin equals current admin",
+    "action": "Nominate a different admin",
+    "emission": "typed"
+  },
+  "82": {
+    "entrypoints": "fund_batch",
+    "trigger": "entries.len() == 0",
+    "action": "Pass at least one (investor, amount) pair",
+    "emission": "typed"
+  },
+  "83": {
+    "entrypoints": "fund_batch",
+    "trigger": "entries.len() > MAX_FUND_BATCH",
+    "action": "Split into smaller batches",
+    "emission": "typed"
+  },
+  "90": {
+    "entrypoints": "migrate",
+    "trigger": "stored version != from_version",
+    "action": "Pass matching from_version",
+    "emission": "typed"
+  },
+  "91": {
+    "entrypoints": "migrate",
+    "trigger": "from_version >= SCHEMA_VERSION",
+    "action": "No migration needed",
+    "emission": "typed"
+  },
+  "92": {
+    "entrypoints": "migrate",
+    "trigger": "from_version < SCHEMA_VERSION and no transform implemented",
+    "action": "Redeploy or extend migrate",
+    "emission": "typed"
+  },
+  "100": {
+    "entrypoints": "fund, fund_with_commitment",
+    "trigger": "amount <= 0",
+    "action": "Pass positive funding amount",
+    "emission": "typed"
+  },
+  "101": {
+    "entrypoints": "fund, fund_with_commitment",
+    "trigger": "amount < min_contribution",
+    "action": "Increase deposit to meet floor",
+    "emission": "typed"
+  },
+  "102": {
+    "entrypoints": "fund, fund_with_commitment",
+    "trigger": "legal hold active",
+    "action": "Complete legal-hold clear workflow",
+    "emission": "typed"
+  },
+  "103": {
+    "entrypoints": "fund, fund_with_commitment",
+    "trigger": "escrow status != 0",
+    "action": "Funding closed; check lifecycle state",
+    "emission": "typed"
+  },
+  "104": {
+    "entrypoints": "fund, fund_with_commitment",
+    "trigger": "allowlist active and investor not allowlisted",
+    "action": "Add investor to allowlist",
+    "emission": "typed"
+  },
+  "105": {
+    "entrypoints": "fund, fund_with_commitment",
+    "trigger": "investor contribution addition overflows",
+    "action": "Reduce deposit size",
+    "emission": "typed"
+  },
+  "106": {
+    "entrypoints": "fund, fund_with_commitment",
+    "trigger": "contribution exceeds max_per_investor",
+    "action": "Reduce deposit or raise cap at init",
+    "emission": "typed"
+  },
+  "107": {
+    "entrypoints": "fund, fund_with_commitment",
+    "trigger": "new investor and unique funder count >= max_unique_investors",
+    "action": "Cap reached; wait or use existing investor",
+    "emission": "typed"
+  },
+  "108": {
+    "entrypoints": "fund_with_commitment",
+    "trigger": "investor already has principal and calls fund_with_commitment again",
+    "action": "Use fund() for additional principal",
+    "emission": "typed"
+  },
+  "109": {
+    "entrypoints": "fund_with_commitment",
+    "trigger": "timestamp + lock_secs overflows",
+    "action": "Reduce lock duration",
+    "emission": "typed"
+  },
+  "110": {
+    "entrypoints": "fund, fund_with_commitment, fund_batch",
+    "trigger": "funded_amount + amount overflows",
+    "action": "Reduce deposit size",
+    "emission": "typed"
+  },
+  "111": {
+    "entrypoints": "fund_with_commitment",
+    "trigger": "now + committed_lock_secs > maturity (when maturity > 0)",
+    "action": "Shorten lock or extend maturity before deposit",
+    "emission": "typed"
+  },
+  "120": {
+    "entrypoints": "settle",
+    "trigger": "legal hold active",
+    "action": "Complete legal-hold clear workflow",
+    "emission": "typed"
+  },
+  "121": {
+    "entrypoints": "settle",
+    "trigger": "escrow status != 1 (funded)",
+    "action": "Fund escrow before settlement",
+    "emission": "typed"
+  },
+  "122": {
+    "entrypoints": "settle",
+    "trigger": "ledger.timestamp() < maturity (when maturity > 0)",
+    "action": "Wait until maturity timestamp",
+    "emission": "typed"
+  },
+  "123": {
+    "entrypoints": "withdraw",
+    "trigger": "legal hold active",
+    "action": "Complete legal-hold clear workflow",
+    "emission": "typed"
+  },
+  "124": {
+    "entrypoints": "withdraw",
+    "trigger": "escrow status != 1",
+    "action": "Fund escrow before withdrawal",
+    "emission": "typed"
+  },
+  "125": {
+    "entrypoints": "claim_investor_payout",
+    "trigger": "legal hold active",
+    "action": "Complete legal-hold clear workflow",
+    "emission": "typed"
+  },
+  "126": {
+    "entrypoints": "claim_investor_payout",
+    "trigger": "investor contribution == 0",
+    "action": "Caller is not a funder",
+    "emission": "typed"
+  },
+  "127": {
+    "entrypoints": "claim_investor_payout",
+    "trigger": "escrow not settled",
+    "action": "Wait for settlement",
+    "emission": "typed"
+  },
+  "128": {
+    "entrypoints": "claim_investor_payout",
+    "trigger": "ledger.timestamp() < claim_not_before",
+    "action": "Wait for tier lock to expire",
+    "emission": "typed"
+  },
+  "129": {
+    "entrypoints": "compute_investor_payout, claim_investor_payout",
+    "trigger": "checked multiply/divide overflow in payout math",
+    "action": "Escalate; values exceed safe range",
+    "emission": "typed"
+  },
+  "140": {
+    "entrypoints": "cancel_funding",
+    "trigger": "legal hold active",
+    "action": "Complete legal-hold clear workflow",
+    "emission": "typed"
+  },
+  "141": {
+    "entrypoints": "cancel_funding",
+    "trigger": "escrow status != 0",
+    "action": "Only cancel while open",
+    "emission": "typed"
+  },
+  "142": {
+    "entrypoints": "refund",
+    "trigger": "escrow status != 4 (cancelled)",
+    "action": "Cancel funding first",
+    "emission": "typed"
+  },
+  "143": {
+    "entrypoints": "refund",
+    "trigger": "investor contribution == 0",
+    "action": "Caller has nothing to refund",
+    "emission": "typed"
+  },
+  "150": {
+    "entrypoints": "set_legal_hold(false), clear_legal_hold",
+    "trigger": "clearing with non-zero delay but no prior request_clear_legal_hold",
+    "action": "Call request_clear_legal_hold first",
+    "emission": "typed"
+  },
+  "151": {
+    "entrypoints": "set_legal_hold(false), clear_legal_hold",
+    "trigger": "ledger.timestamp() < clearable_at",
+    "action": "Wait until clear delay elapses",
+    "emission": "typed"
+  },
+  "152": {
+    "entrypoints": "request_clear_legal_hold",
+    "trigger": "timestamp + delay overflows u64",
+    "action": "Reduce delay or timestamp",
+    "emission": "typed"
+  },
+  "160": {
+    "entrypoints": "rotate_beneficiary",
+    "trigger": "legal hold active",
+    "action": "Clear hold before rotation",
+    "emission": "typed"
+  },
+  "161": {
+    "entrypoints": "rotate_beneficiary",
+    "trigger": "status not 0 (open) or 1 (funded)",
+    "action": "Rotation only before settlement",
+    "emission": "typed"
+  },
+  "162": {
+    "entrypoints": "rotate_beneficiary",
+    "trigger": "new_sme == current sme_address",
+    "action": "Pass a different beneficiary",
+    "emission": "typed"
+  },
+  "163": {
+    "entrypoints": "accept_admin",
+    "trigger": "no pending admin nomination stored",
+    "action": "Call propose_admin first",
+    "emission": "typed"
+  },
+  "164": {
+    "entrypoints": "init, fund, fund_with_commitment, fund_batch",
+    "trigger": "funding_deadline configured and ledger.timestamp() past deadline",
+    "action": "Funding window closed; do not retry deposits",
+    "emission": "typed"
+  },
+  "165": {
+    "entrypoints": "list_investors",
+    "trigger": "limit argument is zero",
+    "action": "Pass a limit of at least 1",
+    "emission": "typed"
+  },
+  "166": {
+    "entrypoints": "list_investors",
+    "trigger": "limit exceeds MAX_INVESTOR_PAGE_SIZE",
+    "action": "Page with a smaller limit",
+    "emission": "typed"
+  },
+  "167": {
+    "entrypoints": "withdraw",
+    "trigger": "contract token balance below funded_amount",
+    "action": "Fund the contract before SME withdrawal",
+    "emission": "typed"
+  }
+}

@@ -1,0 +1,1097 @@
+{
+  "error_count": 89,
+  "errors": [
+    {
+      "code": 1,
+      "description": "`LiquifactEscrow::init` rejected a non-positive invoice amount.",
+      "variant": "AmountMustBePositive"
+    },
+    {
+      "code": 2,
+      "description": "`LiquifactEscrow::init` rejected `yield_bps` outside `0..=10_000`.",
+      "variant": "YieldBpsOutOfRange"
+    },
+    {
+      "code": 3,
+      "description": "`LiquifactEscrow::init` called when escrow storage already exists.",
+      "variant": "EscrowAlreadyInitialized"
+    },
+    {
+      "code": 4,
+      "description": "`LiquifactEscrow::init` rejected an `invoice_id` outside the allowed length range.",
+      "variant": "InvoiceIdInvalidLength"
+    },
+    {
+      "code": 5,
+      "description": "`LiquifactEscrow::init` rejected an `invoice_id` with disallowed characters.",
+      "variant": "InvoiceIdInvalidCharset"
+    },
+    {
+      "code": 6,
+      "description": "`LiquifactEscrow::init` configured `min_contribution` but it is not positive.",
+      "variant": "MinContributionNotPositive"
+    },
+    {
+      "code": 7,
+      "description": "`LiquifactEscrow::init` configured `min_contribution` above the target hint.",
+      "variant": "MinContributionExceedsAmount"
+    },
+    {
+      "code": 8,
+      "description": "`LiquifactEscrow::init` configured `max_unique_investors` but it is not positive.",
+      "variant": "MaxUniqueInvestorsNotPositive"
+    },
+    {
+      "code": 9,
+      "description": "`LiquifactEscrow::init` configured `max_per_investor` but it is not positive.",
+      "variant": "MaxPerInvestorNotPositive"
+    },
+    {
+      "code": 10,
+      "description": "`LiquifactEscrow::init` rejected a tier with `yield_bps` outside `0..=10_000`.",
+      "variant": "TierYieldOutOfRange"
+    },
+    {
+      "code": 11,
+      "description": "`LiquifactEscrow::init` rejected a tier yield below the base `yield_bps`.",
+      "variant": "TierYieldBelowBase"
+    },
+    {
+      "code": 12,
+      "description": "`LiquifactEscrow::init` rejected tiers whose `min_lock_secs` are not strictly increasing.",
+      "variant": "TierLockNotIncreasing"
+    },
+    {
+      "code": 13,
+      "description": "`LiquifactEscrow::init` rejected tiers whose `yield_bps` decrease across tiers.",
+      "variant": "TierYieldNotNonDecreasing"
+    },
+    {
+      "code": 20,
+      "description": "Escrow storage is missing; entrypoint requires prior `LiquifactEscrow::init`.",
+      "variant": "EscrowNotInitialized"
+    },
+    {
+      "code": 21,
+      "description": "`DataKey::FundingToken` is unset (escrow not fully initialized).",
+      "variant": "FundingTokenNotSet"
+    },
+    {
+      "code": 22,
+      "description": "`DataKey::Treasury` is unset (escrow not fully initialized).",
+      "variant": "TreasuryNotSet"
+    },
+    {
+      "code": 30,
+      "description": "`LiquifactEscrow::sweep_terminal_dust` blocked while a legal hold is active.",
+      "variant": "LegalHoldBlocksTreasuryDustSweep"
+    },
+    {
+      "code": 31,
+      "description": "`LiquifactEscrow::sweep_terminal_dust` received a non-positive sweep amount.",
+      "variant": "SweepAmountNotPositive"
+    },
+    {
+      "code": 32,
+      "description": "`LiquifactEscrow::sweep_terminal_dust` exceeded `MAX_DUST_SWEEP_AMOUNT`.",
+      "variant": "SweepAmountExceedsMax"
+    },
+    {
+      "code": 33,
+      "description": "`LiquifactEscrow::sweep_terminal_dust` called before a terminal escrow status.",
+      "variant": "DustSweepNotTerminal"
+    },
+    {
+      "code": 34,
+      "description": "`LiquifactEscrow::sweep_terminal_dust` found no funding-token balance to sweep.",
+      "variant": "NoFundingTokenBalanceToSweep"
+    },
+    {
+      "code": 35,
+      "description": "`LiquifactEscrow::sweep_terminal_dust` computed an effective sweep amount of zero.",
+      "variant": "EffectiveSweepAmountZero"
+    },
+    {
+      "code": 36,
+      "description": "Token transfer wrapper received a non-positive amount (see `external_calls`).",
+      "variant": "TransferAmountNotPositive"
+    },
+    {
+      "code": 37,
+      "description": "Token transfer wrapper found insufficient sender balance before transfer.",
+      "variant": "InsufficientTokenBalanceBeforeTransfer"
+    },
+    {
+      "code": 38,
+      "description": "Token transfer wrapper detected sender balance delta underflow.",
+      "variant": "SenderBalanceUnderflow"
+    },
+    {
+      "code": 39,
+      "description": "Token transfer wrapper detected recipient balance delta underflow.",
+      "variant": "RecipientBalanceUnderflow"
+    },
+    {
+      "code": 40,
+      "description": "Token transfer wrapper detected sender spent amount differs from requested transfer.",
+      "variant": "SenderBalanceDeltaMismatch"
+    },
+    {
+      "code": 41,
+      "description": "Token transfer wrapper detected recipient received amount differs from requested transfer.",
+      "variant": "RecipientBalanceDeltaMismatch"
+    },
+    {
+      "code": 42,
+      "description": "Sweep would reduce the contract balance below outstanding investor liabilities.",
+      "variant": "SweepExceedsLiabilityFloor"
+    },
+    {
+      "code": 50,
+      "description": "`LiquifactEscrow::bind_primary_attestation_hash` called when a primary hash exists.",
+      "variant": "PrimaryAttestationAlreadyBound"
+    },
+    {
+      "code": 51,
+      "description": "`LiquifactEscrow::append_attestation_digest` exceeded `MAX_ATTESTATION_APPEND_ENTRIES`.",
+      "variant": "AttestationAppendLogCapacityReached"
+    },
+    {
+      "code": 60,
+      "description": "`LiquifactEscrow::record_sme_collateral_commitment` received a non-positive amount.",
+      "variant": "CollateralAmountNotPositive"
+    },
+    {
+      "code": 61,
+      "description": "`LiquifactEscrow::record_sme_collateral_commitment` received an empty asset symbol.",
+      "variant": "CollateralAssetEmpty"
+    },
+    {
+      "code": 62,
+      "description": "`LiquifactEscrow::record_sme_collateral_commitment` received a timestamp before the stored record.",
+      "variant": "CollateralTimestampBackwards"
+    },
+    {
+      "code": 70,
+      "description": "`LiquifactEscrow::set_investors_allowlisted` received an empty batch.",
+      "variant": "InvestorBatchEmpty"
+    },
+    {
+      "code": 71,
+      "description": "`LiquifactEscrow::set_investors_allowlisted` exceeded `MAX_INVESTOR_ALLOWLIST_BATCH`.",
+      "variant": "InvestorBatchTooLarge"
+    },
+    {
+      "code": 72,
+      "description": "`LiquifactEscrow::update_funding_target` received a non-positive target.",
+      "variant": "TargetNotPositive"
+    },
+    {
+      "code": 73,
+      "description": "`LiquifactEscrow::update_funding_target` called while escrow is not open.",
+      "variant": "TargetUpdateNotOpen"
+    },
+    {
+      "code": 74,
+      "description": "`LiquifactEscrow::update_funding_target` set target below already-funded principal.",
+      "variant": "TargetBelowFundedAmount"
+    },
+    {
+      "code": 75,
+      "description": "`LiquifactEscrow::lower_max_unique_investors` called while escrow is not open.",
+      "variant": "CapLowerNotOpen"
+    },
+    {
+      "code": 76,
+      "description": "`LiquifactEscrow::lower_max_unique_investors` called with no investor cap configured.",
+      "variant": "NoInvestorCapConfigured"
+    },
+    {
+      "code": 77,
+      "description": "`LiquifactEscrow::lower_max_unique_investors` did not strictly lower the cap.",
+      "variant": "NewCapNotLower"
+    },
+    {
+      "code": 78,
+      "description": "`LiquifactEscrow::lower_max_unique_investors` set cap below current unique funder count.",
+      "variant": "NewCapBelowCurrentFunderCount"
+    },
+    {
+      "code": 79,
+      "description": "`LiquifactEscrow::update_maturity` called while escrow is not open.",
+      "variant": "MaturityUpdateNotOpen"
+    },
+    {
+      "code": 80,
+      "description": "`LiquifactEscrow::propose_admin` nominated the current admin address.",
+      "variant": "NewAdminSameAsCurrent"
+    },
+    {
+      "code": 82,
+      "description": "`LiquifactEscrow::fund_batch` received an empty entries vector.",
+      "variant": "FundingBatchEmpty"
+    },
+    {
+      "code": 83,
+      "description": "`LiquifactEscrow::fund_batch` exceeded `MAX_FUND_BATCH`.",
+      "variant": "FundingBatchTooLarge"
+    },
+    {
+      "code": 90,
+      "description": "`LiquifactEscrow::migrate` `from_version` does not match stored version.",
+      "variant": "MigrationVersionMismatch"
+    },
+    {
+      "code": 91,
+      "description": "`LiquifactEscrow::migrate` called at or above `SCHEMA_VERSION`.",
+      "variant": "AlreadyCurrentSchemaVersion"
+    },
+    {
+      "code": 92,
+      "description": "`LiquifactEscrow::migrate` has no implemented path from the requested version.",
+      "variant": "NoMigrationPath"
+    },
+    {
+      "code": 100,
+      "description": "`LiquifactEscrow::fund` / `LiquifactEscrow::fund_with_commitment` received non-positive amount.",
+      "variant": "FundingAmountNotPositive"
+    },
+    {
+      "code": 101,
+      "description": "Funding amount is below configured `min_contribution`.",
+      "variant": "FundingBelowMinContribution"
+    },
+    {
+      "code": 102,
+      "description": "Funding blocked while a legal hold is active.",
+      "variant": "LegalHoldBlocksFunding"
+    },
+    {
+      "code": 103,
+      "description": "Funding attempted while escrow is not in open status.",
+      "variant": "EscrowNotOpenForFunding"
+    },
+    {
+      "code": 104,
+      "description": "Allowlist gate active and investor address is not allowlisted.",
+      "variant": "InvestorNotAllowlisted"
+    },
+    {
+      "code": 105,
+      "description": "Adding funding would overflow the investor's stored contribution.",
+      "variant": "InvestorContributionOverflow"
+    },
+    {
+      "code": 106,
+      "description": "Funding would exceed configured `max_per_investor`.",
+      "variant": "InvestorContributionExceedsCap"
+    },
+    {
+      "code": 107,
+      "description": "A new investor would exceed configured `max_unique_investors`.",
+      "variant": "UniqueInvestorCapReached"
+    },
+    {
+      "code": 108,
+      "description": "`LiquifactEscrow::fund_with_commitment` called after investor already has principal.",
+      "variant": "TieredSecondDeposit"
+    },
+    {
+      "code": 109,
+      "description": "Computing investor claim-not-before timestamp would overflow.",
+      "variant": "InvestorClaimTimeOverflow"
+    },
+    {
+      "code": 110,
+      "description": "Adding funding would overflow escrow `funded_amount`.",
+      "variant": "FundedAmountOverflow"
+    },
+    {
+      "code": 111,
+      "description": "Commitment lock would push `now + committed_lock_secs` past the escrow maturity.",
+      "variant": "CommitmentLockExceedsMaturity"
+    },
+    {
+      "code": 120,
+      "description": "`LiquifactEscrow::settle` blocked while a legal hold is active.",
+      "variant": "LegalHoldBlocksSettlement"
+    },
+    {
+      "code": 121,
+      "description": "`LiquifactEscrow::settle` called before escrow reached funded status.",
+      "variant": "SettlementNotFunded"
+    },
+    {
+      "code": 122,
+      "description": "`LiquifactEscrow::settle` called before configured maturity timestamp.",
+      "variant": "MaturityNotReached"
+    },
+    {
+      "code": 123,
+      "description": "`LiquifactEscrow::withdraw` blocked while a legal hold is active.",
+      "variant": "LegalHoldBlocksWithdrawal"
+    },
+    {
+      "code": 124,
+      "description": "`LiquifactEscrow::withdraw` called before escrow reached funded status.",
+      "variant": "WithdrawalNotFunded"
+    },
+    {
+      "code": 125,
+      "description": "`LiquifactEscrow::claim_investor_payout` blocked while a legal hold is active.",
+      "variant": "LegalHoldBlocksInvestorClaims"
+    },
+    {
+      "code": 126,
+      "description": "`LiquifactEscrow::claim_investor_payout` for an address with zero contribution.",
+      "variant": "NoContributionToClaim"
+    },
+    {
+      "code": 127,
+      "description": "`LiquifactEscrow::claim_investor_payout` before escrow is settled.",
+      "variant": "InvestorClaimNotSettled"
+    },
+    {
+      "code": 128,
+      "description": "`LiquifactEscrow::claim_investor_payout` before tier commitment lock expires.",
+      "variant": "InvestorCommitmentLockNotExpired"
+    },
+    {
+      "code": 129,
+      "description": "Checked arithmetic overflow in `LiquifactEscrow::compute_investor_payout`.",
+      "variant": "ComputePayoutArithmeticOverflow"
+    },
+    {
+      "code": 140,
+      "description": "`LiquifactEscrow::cancel_funding` blocked while a legal hold is active.",
+      "variant": "LegalHoldBlocksCancelFunding"
+    },
+    {
+      "code": 141,
+      "description": "`LiquifactEscrow::cancel_funding` called while escrow is not open.",
+      "variant": "CancelFundingNotOpen"
+    },
+    {
+      "code": 142,
+      "description": "`LiquifactEscrow::refund` called while escrow is not cancelled.",
+      "variant": "RefundNotCancelled"
+    },
+    {
+      "code": 143,
+      "description": "`LiquifactEscrow::refund` for an address with zero contribution.",
+      "variant": "NoContributionToRefund"
+    },
+    {
+      "code": 150,
+      "description": "`clear_legal_hold` was called without a prior `request_legal_hold_clear`.",
+      "variant": "LegalHoldClearRequestMissing"
+    },
+    {
+      "code": 151,
+      "description": "The two-phase legal-hold clear delay has not elapsed yet.",
+      "variant": "LegalHoldClearNotReady"
+    },
+    {
+      "code": 152,
+      "description": "Computing the legal-hold clear ready-at timestamp would overflow.",
+      "variant": "LegalHoldClearDelayOverflow"
+    },
+    {
+      "code": 160,
+      "description": "A legal hold blocks rotating the beneficiary (SME) address.",
+      "variant": "LegalHoldBlocksBeneficiaryRotation"
+    },
+    {
+      "code": 161,
+      "description": "Beneficiary rotation was attempted while the escrow was not in a pre-settlement state (`status` must be 0 = open or 1 = funded).",
+      "variant": "RotationNotOpen"
+    },
+    {
+      "code": 162,
+      "description": "The proposed new SME address is identical to the current beneficiary.",
+      "variant": "NewSmeSameAsCurrent"
+    },
+    {
+      "code": 162,
+      "description": "`LiquifactEscrow::claim_investor_payout` detected yield slippage exceeding configured threshold.",
+      "variant": "YieldSlippageDetected"
+    },
+    {
+      "code": 163,
+      "description": "Attempted to accept admin role when no pending admin exists.",
+      "variant": "NoPendingAdmin"
+    },
+    {
+      "code": 163,
+      "description": "Yield slippage threshold is out of valid range (0..=10_000 bps).",
+      "variant": "YieldSlippageThresholdOutOfRange"
+    },
+    {
+      "code": 164,
+      "description": "Funding deadline has passed, new deposits are rejected.",
+      "variant": "FundingDeadlinePassed"
+    },
+    {
+      "code": 165,
+      "description": "`LiquifactEscrow::list_investors` received a `limit` of zero.",
+      "variant": "PaginationLimitZero"
+    },
+    {
+      "code": 166,
+      "description": "`LiquifactEscrow::list_investors` `limit` exceeds `MAX_INVESTOR_PAGE_SIZE`.",
+      "variant": "PaginationLimitExceedsMax"
+    },
+    {
+      "code": 167,
+      "description": "The contract's funding-token balance is less than `funded_amount` at withdraw time.",
+      "variant": "InsufficientContractBalance"
+    }
+  ],
+  "event_count": 27,
+  "events": [
+    {
+      "data": [
+        {
+          "field": "current_admin",
+          "type": "Address"
+        },
+        {
+          "field": "pending_admin",
+          "type": "Address"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "propose_admin"
+      ],
+      "fixed_topic": "admin_proposed_event",
+      "name_symbol": "adm_prop",
+      "rust_event": "AdminProposedEvent",
+      "topics": [
+        "name",
+        "invoice_id"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "new_admin",
+          "type": "Address"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "accept_admin"
+      ],
+      "fixed_topic": "admin_transferred_event",
+      "name_symbol": "admin",
+      "rust_event": "AdminTransferredEvent",
+      "topics": [
+        "name",
+        "invoice_id"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "field": "active",
+          "type": "u32"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "set_allowlist_active"
+      ],
+      "fixed_topic": "allowlist_enabled_changed",
+      "name_symbol": "al_ena",
+      "rust_event": "AllowlistEnabledChanged",
+      "topics": [
+        "name"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "field": "recorded_funded_amount",
+          "type": "i128"
+        },
+        {
+          "field": "contract_balance",
+          "type": "i128"
+        },
+        {
+          "field": "discrepancy",
+          "type": "i128"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "verify_asset_custody"
+      ],
+      "fixed_topic": "asset_custody_verified",
+      "name_symbol": "cust_ver",
+      "rust_event": "AssetCustodyVerified",
+      "topics": [
+        "name"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "field": "index",
+          "type": "u32"
+        },
+        {
+          "field": "digest",
+          "type": "BytesN<32>"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "append_attestation_digest"
+      ],
+      "fixed_topic": "attestation_digest_appended",
+      "name_symbol": "att_app",
+      "rust_event": "AttestationDigestAppended",
+      "topics": [
+        "name"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "field": "index",
+          "type": "u32"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "revoke_attestation_digest"
+      ],
+      "fixed_topic": "attestation_digest_revoked",
+      "name_symbol": "att_rev",
+      "rust_event": "AttestationDigestRevoked",
+      "topics": [
+        "name"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "prior_sme",
+          "type": "Address"
+        },
+        {
+          "field": "new_sme",
+          "type": "Address"
+        }
+      ],
+      "description": "Emitted by `LiquifactEscrow::rotate_beneficiary` when the SME (beneficiary) address is changed, carrying both the prior and new addresses for auditing.",
+      "entrypoints": [
+        "rotate_beneficiary"
+      ],
+      "fixed_topic": "beneficiary_rotated",
+      "name_symbol": "ben_rot",
+      "rust_event": "BeneficiaryRotated",
+      "topics": [
+        "name",
+        "invoice_id"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "field": "amount",
+          "type": "i128"
+        },
+        {
+          "field": "prior_amount",
+          "type": "i128"
+        }
+      ],
+      "description": "SME collateral commitment metadata recorded.",
+      "entrypoints": [
+        "record_sme_collateral_commitment"
+      ],
+      "fixed_topic": "collateral_recorded_evt",
+      "name_symbol": "coll_rec",
+      "rust_event": "CollateralRecordedEvt",
+      "topics": [
+        "name"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "new_wasm_hash",
+          "type": "BytesN<32>"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "upgrade"
+      ],
+      "fixed_topic": "contract_upgraded",
+      "name_symbol": "upgrade",
+      "rust_event": "ContractUpgraded",
+      "topics": [
+        "name",
+        "invoice_id"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "amount",
+          "type": "i128"
+        },
+        {
+          "field": "funded_amount",
+          "type": "i128"
+        },
+        {
+          "field": "status",
+          "type": "u32"
+        },
+        {
+          "field": "investor_effective_yield_bps",
+          "type": "i64"
+        },
+        {
+          "field": "tier_lock_secs",
+          "type": "u64"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "fund_impl"
+      ],
+      "fixed_topic": "escrow_funded",
+      "name_symbol": "funded",
+      "rust_event": "EscrowFunded",
+      "topics": [
+        "name",
+        "invoice_id",
+        "investor"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "escrow",
+          "type": "InvoiceEscrow"
+        },
+        {
+          "field": "funding_token",
+          "type": "Address"
+        },
+        {
+          "field": "treasury",
+          "type": "Address"
+        },
+        {
+          "field": "registry",
+          "type": "Option<Address>"
+        },
+        {
+          "field": "has_maturity_lock",
+          "type": "bool"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "init"
+      ],
+      "fixed_topic": "escrow_initialized",
+      "name_symbol": "escrow_ii",
+      "rust_event": "EscrowInitialized",
+      "topics": [
+        "name"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "funded_amount",
+          "type": "i128"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "partial_settle"
+      ],
+      "fixed_topic": "escrow_partial_settle",
+      "name_symbol": "part_set",
+      "rust_event": "EscrowPartialSettle",
+      "topics": [
+        "name",
+        "invoice_id"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "funded_amount",
+          "type": "i128"
+        },
+        {
+          "field": "yield_bps",
+          "type": "i64"
+        },
+        {
+          "field": "maturity",
+          "type": "u64"
+        },
+        {
+          "field": "settled_at_ledger_timestamp",
+          "type": "u64"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "settle"
+      ],
+      "fixed_topic": "escrow_settled",
+      "name_symbol": "escrow_sd",
+      "rust_event": "EscrowSettled",
+      "topics": [
+        "name",
+        "invoice_id"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "funded_amount",
+          "type": "i128"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "cancel_funding"
+      ],
+      "fixed_topic": "funding_cancelled",
+      "name_symbol": "fund_can",
+      "rust_event": "FundingCancelled",
+      "topics": [
+        "name",
+        "invoice_id"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "old_target",
+          "type": "i128"
+        },
+        {
+          "field": "new_target",
+          "type": "i128"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "update_funding_target"
+      ],
+      "fixed_topic": "funding_target_updated",
+      "name_symbol": "fund_tgt",
+      "rust_event": "FundingTargetUpdated",
+      "topics": [
+        "name",
+        "invoice_id"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "field": "investor",
+          "type": "Address"
+        },
+        {
+          "field": "allowed",
+          "type": "u32"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "set_investor_allowlisted",
+        "set_investors_allowlisted"
+      ],
+      "fixed_topic": "investor_allowlist_changed",
+      "name_symbol": "al_set",
+      "rust_event": "InvestorAllowlistChanged",
+      "topics": [
+        "name"
+      ]
+    },
+    {
+      "data": [],
+      "description": "",
+      "entrypoints": [
+        "claim_investor_payout"
+      ],
+      "fixed_topic": "investor_payout_claimed",
+      "name_symbol": "inv_claim",
+      "rust_event": "InvestorPayoutClaimed",
+      "topics": [
+        "name",
+        "investor",
+        "invoice_id"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "amount",
+          "type": "i128"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "refund"
+      ],
+      "fixed_topic": "investor_refunded_evt",
+      "name_symbol": "refunded",
+      "rust_event": "InvestorRefundedEvt",
+      "topics": [
+        "name",
+        "investor",
+        "invoice_id"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "active",
+          "type": "u32"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "set_legal_hold"
+      ],
+      "fixed_topic": "legal_hold_changed",
+      "name_symbol": "legalhld",
+      "rust_event": "LegalHoldChanged",
+      "topics": [
+        "name",
+        "invoice_id"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "clearable_at",
+          "type": "u64"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "request_clear_legal_hold"
+      ],
+      "fixed_topic": "legal_hold_clear_requested",
+      "name_symbol": "lh_req",
+      "rust_event": "LegalHoldClearRequested",
+      "topics": [
+        "name",
+        "invoice_id"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "old_maturity",
+          "type": "u64"
+        },
+        {
+          "field": "new_maturity",
+          "type": "u64"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "update_maturity"
+      ],
+      "fixed_topic": "maturity_updated_event",
+      "name_symbol": "maturity",
+      "rust_event": "MaturityUpdatedEvent",
+      "topics": [
+        "name",
+        "invoice_id"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "old_cap",
+          "type": "u32"
+        },
+        {
+          "field": "new_cap",
+          "type": "u32"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "lower_max_unique_investors"
+      ],
+      "fixed_topic": "max_unique_investors_cap_lowered",
+      "name_symbol": "inv_cap",
+      "rust_event": "MaxUniqueInvestorsCapLowered",
+      "topics": [
+        "name",
+        "invoice_id"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "field": "digest",
+          "type": "BytesN<32>"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "bind_primary_attestation_hash"
+      ],
+      "fixed_topic": "primary_attestation_bound",
+      "name_symbol": "att_bind",
+      "rust_event": "PrimaryAttestationBound",
+      "topics": [
+        "name"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "amount",
+          "type": "i128"
+        },
+        {
+          "field": "recipient",
+          "type": "Address"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "withdraw"
+      ],
+      "fixed_topic": "sme_withdrew",
+      "name_symbol": "sme_wd",
+      "rust_event": "SmeWithdrew",
+      "topics": [
+        "name",
+        "invoice_id"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "token",
+          "type": "Address"
+        },
+        {
+          "field": "error_code",
+          "type": "u32"
+        }
+      ],
+      "description": "Emitted when a token transfer call fails with a typed `EscrowError` (codes 36\u201341).",
+      "entrypoints": [],
+      "fixed_topic": "token_transfer_failed_evt",
+      "name_symbol": null,
+      "rust_event": "TokenTransferFailedEvt",
+      "topics": [
+        "name",
+        "invoice_id"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "field": "token",
+          "type": "Address"
+        },
+        {
+          "field": "amount",
+          "type": "i128"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "sweep_terminal_dust"
+      ],
+      "fixed_topic": "treasury_dust_swept",
+      "name_symbol": "dust_sw",
+      "rust_event": "TreasuryDustSwept",
+      "topics": [
+        "name"
+      ]
+    },
+    {
+      "data": [
+        {
+          "field": "expected_yield_bps",
+          "type": "i64"
+        },
+        {
+          "field": "actual_yield_bps",
+          "type": "i64"
+        },
+        {
+          "field": "slippage_threshold_bps",
+          "type": "i64"
+        },
+        {
+          "field": "deviation_bps",
+          "type": "i64"
+        }
+      ],
+      "description": "",
+      "entrypoints": [
+        "detect_yield_slippage"
+      ],
+      "fixed_topic": "yield_slippage_warning",
+      "name_symbol": "yield_slip",
+      "rust_event": "YieldSlippageWarning",
+      "topics": [
+        "name",
+        "investor",
+        "invoice_id"
+      ]
+    }
+  ],
+  "lib_rs_sha256": "36592ac6e0060df7772ba02dea2a43f06ff2081b85f98158d9a3b84e42a24272",
+  "source": "escrow/src/lib.rs"
+}

@@ -222,6 +222,11 @@ export enum EscrowErrorCode {
   NewSmeSameAsCurrent = 162,
   NoPendingAdmin = 163,
   FundingDeadlinePassed = 164,
+
+  // Runtime limits and custody balance checks (165–167)
+  PaginationLimitZero = 165,
+  PaginationLimitExceedsMax = 166,
+  InsufficientContractBalance = 167,
 }
 
 /** Human-readable error descriptions keyed by error code. */
@@ -310,6 +315,9 @@ export const ESCROW_ERROR_LABELS: Record<number, string> = {
   162: "New SME must differ from current beneficiary",
   163: "No pending admin",
   164: "Funding deadline has passed",
+  165: "Investor pagination limit must be at least 1",
+  166: "Investor pagination limit exceeds the maximum page size",
+  167: "Contract token balance is below the funded amount",
 };
 
 /** Category groupings for error codes to help SDK consumers branch on categories. */
@@ -326,6 +334,7 @@ export const ESCROW_ERROR_CATEGORIES: Record<string, { range: [number, number]; 
   cancelRefund: { range: [140, 143], label: "Cancel / refund failure" },
   legalHoldClear: { range: [150, 152], label: "Legal hold clear workflow failure" },
   beneficiary: { range: [160, 164], label: "Beneficiary / admin / deadline failure" },
+  runtimeLimits: { range: [165, 167], label: "Pagination / custody balance runtime failure" },
 };
 
 /**
