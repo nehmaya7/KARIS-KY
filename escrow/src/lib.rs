@@ -411,6 +411,9 @@ pub enum EscrowError {
     PaginationLimitZero = 165,
     /// [`LiquifactEscrow::list_investors`] `limit` exceeds [`MAX_INVESTOR_PAGE_SIZE`].
     PaginationLimitExceedsMax = 166,
+
+    /// Branch-only verification probe: [`LiquifactEscrow::list_investors`] cursor key missing.
+    PaginationCursorInvalid = 168,
 }
 
 #[inline(always)]
@@ -1013,6 +1016,14 @@ pub struct TokenTransferFailedEvt {
     pub token: Address,
     /// Numeric code from [`EscrowError`] (36–41) identifying the failure type.
     pub error_code: u32,
+}
+
+/// Branch-only verification probe event for the release appendix pipeline.
+#[contractevent]
+pub struct ReleaseAuditProbeEmitted {
+    #[topic]
+    pub name: Symbol,
+    pub probe_id: u32,
 }
 
 #[contract]
