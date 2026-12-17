@@ -570,7 +570,143 @@ first implementing the migration path.
 
 ---
 
-## 11. Glossary
+## 11. Multi-instance REPL workflows
+
+The `escrow-repl` CLI supports a session with multiple named contract instances.
+This section shows how to use it for portfolio operations.
+
+### Loading multiple instances
+
+**Via `--contracts` flag:**
+```bash
+escrow-repl \
+  --network testnet \
+  --contracts "inv1:CABC123...,inv2:CDEF456..."
+```
+
+**Via `ESCROW_CONTRACTS` environment variable (recommended for scripts):**
+```bash
+export ESCROW_CONTRACTS="inv1:CABC123...,inv2:CDEF456..."
+escrow-repl --network testnet
+```
+
+**Single instance (backward-compatible):**
+```bash
+escrow-repl --network testnet --contract CABC123...
+```
+
+### Prompt and JSON metadata
+
+The prompt always shows the active instance and network:
+```
+escrow[inv1@testnet]>
+```
+
+Every response carries a `_meta` block identifying the responding instance:
+```json
+{
+  "_meta": {
+    "instance": "inv1",
+    "contract": "CABC123...",
+    "network": "testnet",
+    "cached": false
+  },
+  "data": { ... }
+}
+```
+
+`"cached": true` means the result came from the session cache; it reflects the
+state at the time of the last live read, not necessarily the current on-chain
+state.
+
+### Session management commands
+
+| Command | Effect |
+|---------|--------|
+| `instances` | List all registered instances with active marker and cached commands |
+| `switch <alias>` | Make `<alias>` the active instance |
+| `cache status` | Show which commands are cached for each instance |
+| `cache clear` | Evict the active instance's cache |
+| `cache clear all` | Evict every instance's cache |
+| `cache clear <alias>` | Evict a specific instance's cache |
+
+### Cache staleness expectations
+
+Cache entries are written on the first successful read of each command for each
+instance and are **not automatically invalidated**. They persist until you run
+`cache clear`. Always clear the relevant cache after:
+
+- Funding (`fund` / `fund_with_commitment`)
+- Settlement (`settle` / `withdraw`)
+- Legal hold changes (`set_legal_hold`)
+- Dispute pause or resume (`pause_dispute` / `resume_dispute`)
+- Any `stellar contract invoke` that mutates escrow state
+
+### Workflow: compare health across two escrows
+
+```
+escrow[inv1@testnet]> get_escrow
+{
+  "_meta": { "instance": "inv1", "contract": "CABC...", "cached": false },
+  "data": { "status": 1, "funded_amount": 95000000, ... }
+}
+
+escrow[inv1@testnet]> switch inv2
+{
+  "switched_to": "inv2",
+  "_meta": { "instance": "inv2", "contract": "CDEF...", "network": "testnet" }
+}
+
+escrow[inv2@testnet]> get_escrow
+{
+  "_meta": { "instance": "inv2", "contract": "CDEF...", "cached": false },
+  "data": { "status": 1, "funded_amount": 80000000, ... }
+}
+
+escrow[inv2@testnet]> is_dispute_paused
+{
+  "_meta": { "instance": "inv2", "cached": false },
+  "data": { "is_paused": true, "pause_ticket_id": "TICKET-789", ... }
+}
+```
+
+### Workflow: fund across two escrows then verify
+
+```bash
+# Outside the REPL: fund both instances
+stellar contract invoke --id CABC... -- fund --investor $INVESTOR1 --amount 5000000
+stellar contract invoke --id CDEF... -- fund --investor $INVESTOR1 --amount 3000000
+
+# Back in the REPL: clear stale cache and re-read
+escrow[inv1@testnet]> cache clear all
+{ "cache_cleared": "all" }
+
+escrow[inv1@testnet]> get_escrow
+{ "_meta": { "cached": false }, "data": { "funded_amount": ... } }
+
+escrow[inv1@testnet]> switch inv2
+escrow[inv2@testnet]> get_escrow
+{ "_meta": { "cached": false }, "data": { "funded_amount": ... } }
+```
+
+### Handling invalid or rotated contract IDs
+
+If a contract ID is decommissioned or the alias points to an old instance that
+no longer responds, read commands return an error naming the command and
+directing you to `--rpc-url`:
+
+```
+escrow[old@testnet]> get_escrow
+Error: get_escrow not connected to live RPC yet. Use --rpc-url to override.
+```
+
+To replace a stale instance without restarting the session, restart the REPL
+with updated `--contracts` values or update `ESCROW_CONTRACTS` and restart.
+There is no hot-swap command; contract IDs are immutable once the session loads.
+
+---
+
+## 12. Glossary
 
 | Term | Meaning in this context |
 |------|------------------------|
