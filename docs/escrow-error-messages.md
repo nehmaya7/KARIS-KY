@@ -49,7 +49,7 @@ See also [`docs/escrow-legal-hold.md`](escrow-legal-hold.md),
 
 <!-- generated:error-reference:start -->
 Rows below are generated from the `EscrowError` enum in `escrow/src/lib.rs`
-(SHA-256 `36592ac6e006`). Curated per-code notes come from
+(SHA-256 `43ed2b64446f`). Curated per-code notes come from
 `docs/generated/error-notes.json`; regenerate with
 `python3 scripts/generate_contract_surface.py`.
 
@@ -142,6 +142,7 @@ Rows below are generated from the `EscrowError` enum in `escrow/src/lib.rs`
 | 165 | `PaginationLimitZero` | `LiquifactEscrow::list_investors` received a `limit` of zero. | list_investors | limit argument is zero | Pass a limit of at least 1 | typed |
 | 166 | `PaginationLimitExceedsMax` | `LiquifactEscrow::list_investors` `limit` exceeds `MAX_INVESTOR_PAGE_SIZE`. | list_investors | limit exceeds MAX_INVESTOR_PAGE_SIZE | Page with a smaller limit | typed |
 | 167 | `InsufficientContractBalance` | The contract's funding-token balance is less than `funded_amount` at withdraw time. | withdraw | contract token balance below funded_amount | Fund the contract before SME withdrawal | typed |
+| 168 | `PaginationCursorInvalid` | Branch-only verification probe: `LiquifactEscrow::list_investors` cursor key missing. | list_investors | start-after cursor key missing | Page from the cursor returned by the previous response | typed |
 <!-- generated:error-reference:end -->
 
 ## Client Guidance

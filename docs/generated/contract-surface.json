@@ -1,5 +1,5 @@
 {
-  "error_count": 89,
+  "error_count": 90,
   "errors": [
     {
       "code": 1,
@@ -445,9 +445,14 @@
       "code": 167,
       "description": "The contract's funding-token balance is less than `funded_amount` at withdraw time.",
       "variant": "InsufficientContractBalance"
+    },
+    {
+      "code": 168,
+      "description": "Branch-only verification probe: `LiquifactEscrow::list_investors` cursor key missing.",
+      "variant": "PaginationCursorInvalid"
     }
   ],
-  "event_count": 27,
+  "event_count": 28,
   "events": [
     {
       "data": [
@@ -992,6 +997,22 @@
     {
       "data": [
         {
+          "field": "probe_id",
+          "type": "u32"
+        }
+      ],
+      "description": "Branch-only verification probe event for the release appendix pipeline.",
+      "entrypoints": [],
+      "fixed_topic": "release_audit_probe_emitted",
+      "name_symbol": null,
+      "rust_event": "ReleaseAuditProbeEmitted",
+      "topics": [
+        "name"
+      ]
+    },
+    {
+      "data": [
+        {
           "field": "amount",
           "type": "i128"
         },
@@ -1092,6 +1113,6 @@
       ]
     }
   ],
-  "lib_rs_sha256": "36592ac6e0060df7772ba02dea2a43f06ff2081b85f98158d9a3b84e42a24272",
+  "lib_rs_sha256": "43ed2b64446f9f9cfb8c2320d151859d70fee0956a9d3255c1a363c2b49d585d",
   "source": "escrow/src/lib.rs"
 }

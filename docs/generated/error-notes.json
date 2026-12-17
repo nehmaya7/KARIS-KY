@@ -520,5 +520,11 @@
     "trigger": "contract token balance below funded_amount",
     "action": "Fund the contract before SME withdrawal",
     "emission": "typed"
+  },
+  "168": {
+    "entrypoints": "list_investors",
+    "trigger": "start-after cursor key missing",
+    "action": "Page from the cursor returned by the previous response",
+    "emission": "typed"
   }
 }

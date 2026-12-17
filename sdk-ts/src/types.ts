@@ -227,6 +227,7 @@ export enum EscrowErrorCode {
   PaginationLimitZero = 165,
   PaginationLimitExceedsMax = 166,
   InsufficientContractBalance = 167,
+  PaginationCursorInvalid = 168,
 }
 
 /** Human-readable error descriptions keyed by error code. */
@@ -318,6 +319,7 @@ export const ESCROW_ERROR_LABELS: Record<number, string> = {
   165: "Investor pagination limit must be at least 1",
   166: "Investor pagination limit exceeds the maximum page size",
   167: "Contract token balance is below the funded amount",
+  168: "Investor pagination cursor does not match a stored key",
 };
 
 /** Category groupings for error codes to help SDK consumers branch on categories. */

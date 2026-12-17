@@ -34,7 +34,7 @@ short routing symbol passed with `symbol_short!(...)`, such as `funded` or
 <!-- generated:events:start -->
 ## Event Catalog
 
-The current contract defines 27 event structs. This catalog and the layout sections below are generated from the `#[contractevent]` structs and their publish sites in `escrow/src/lib.rs` (SHA-256 `36592ac6e006`) by `python3 scripts/generate_contract_surface.py`.
+The current contract defines 28 event structs. This catalog and the layout sections below are generated from the `#[contractevent]` structs and their publish sites in `escrow/src/lib.rs` (SHA-256 `43ed2b64446f`) by `python3 scripts/generate_contract_surface.py`.
 
 | Rust event | `name` symbol | Entrypoint(s) |
 |---|---:|---|
@@ -61,6 +61,7 @@ The current contract defines 27 event structs. This catalog and the layout secti
 | `MaturityUpdatedEvent` | `maturity` | `update_maturity` |
 | `MaxUniqueInvestorsCapLowered` | `inv_cap` | `lower_max_unique_investors` |
 | `PrimaryAttestationBound` | `att_bind` | `bind_primary_attestation_hash` |
+| `ReleaseAuditProbeEmitted` | — (no publish site found) | — |
 | `SmeWithdrew` | `sme_wd` | `withdraw` |
 | `TokenTransferFailedEvt` | — (no publish site found) | — |
 | `TreasuryDustSwept` | `dust_sw` | `sweep_terminal_dust` |
@@ -507,6 +508,23 @@ Data:
 |---|---|
 | `invoice_id` | `Symbol` |
 | `digest` | `BytesN<32>` |
+
+### `ReleaseAuditProbeEmitted`
+
+Branch-only verification probe event for the release appendix pipeline.
+
+Topics:
+
+| Index | Field | Type | Value |
+| ---: | --- | --- | --- |
+| 0 | fixed event topic | `Symbol` | `release_audit_probe_emitted` |
+| 1 | `name` | `Symbol` | `—` |
+
+Data:
+
+| Field | Type |
+|---|---|
+| `probe_id` | `u32` |
 
 ### `SmeWithdrew`
 
