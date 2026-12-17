@@ -1,0 +1,28 @@
+name: Commit lint
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  commit-lint:
+    name: Conventional commits
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve merge base
+        run: |
+          BASE="${{ github.event.pull_request.base.sha }}"
+          if ! git cat-file -e "${BASE}" 2>/dev/null; then
+            git fetch origin "${{ github.event.pull_request.base.ref }}"
+            BASE="origin/${{ github.event.pull_request.base.ref }}"
+          fi
+          echo "BASE=${BASE}" >> "$GITHUB_ENV"
+
+      - name: Lint PR title and head commits
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: python3 scripts/check_commit_messages.py --range "${BASE}..HEAD" --title "${PR_TITLE}"
