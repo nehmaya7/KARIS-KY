@@ -27,3 +27,4 @@ node_modules/
 # OS
 .DS_Store
 pr.md
+__pycache__/
