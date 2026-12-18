@@ -3,6 +3,11 @@
 Validate that the WASM build artifact's embedded metadata matches the
 source-of-truth constants in `escrow/src/lib.rs`.
 
+Verifies:
+- schema_version (storage schema generation)
+- interface_version (user-facing contract behavior version)
+- git_commit, build_timestamp, pkg_version, rust_version (informational)
+
 Reads:
 - `target/build_metadata.json` — JSON sidecar written by `escrow/build.rs` at
   compile time (includes `schema_version`, `interface_version`, `git_commit`,
@@ -10,7 +15,9 @@ Reads:
 - `escrow/src/lib.rs` — source of truth for `SCHEMA_VERSION` and
   `CONTRACT_INTERFACE_VERSION`.
 
-Exits 0 on success, 1 on failure. Designed for CI gating.
+Exits 0 on success, 1 on failure. Designed for CI gating. Fails the build if
+embedded versions do not match source constants, ensuring deployed artifacts
+are always built from the latest schema/interface definitions.
 
 Usage:
     python3 scripts/validate_build_metadata.py
