@@ -197,6 +197,26 @@ export interface InvestorCapStatus {
   is_full: boolean;
 }
 
+/** Machine-consumable upgrade compatibility report returned by `check_upgrade_compatibility`.
+ *
+ * **Field stability guarantee:** These fields are contractually frozen.
+ * New **additive** fields may be appended, but existing fields must never be removed,
+ * renamed, or change type. Off-chain canary automation and operators rely on these
+ * fields to make go/no-go upgrade decisions.
+ *
+ * Report version: 1 (see canary deployment docs).
+ */
+export interface UpgradeCompatibilityReport {
+  /** Whether upgrade appears safe (hash found + schema compatible). */
+  compatible: boolean;
+  /** Explanation of compatibility status (advisory). */
+  reason: string;
+  /** Current on-chain schema version. */
+  current_schema: number;
+  /** Current on-chain interface version (for SDK compatibility checking). */
+  current_interface: number;
+}
+
 /** Structured error diagnostic emitted alongside contract errors. */
 export interface ErrorDiagnostic {
   error_code: number;

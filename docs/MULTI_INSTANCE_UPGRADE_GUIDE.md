@@ -11,6 +11,80 @@ This guide documents the upgrade path for KARIS-KY escrow instances as schema ve
 
 ---
 
+## End-to-End Upgrade Flow (New)
+
+As of v8+, all production upgrades use a standardized flow with machine-consumable compatibility reporting:
+
+### 1. Compatibility Check (Off-Chain)
+
+Call `check_upgrade_compatibility(new_wasm_hash)` on **one canary instance** to validate the new WASM before any deployment:
+
+```bash
+# TypeScript SDK example
+import { EscrowClient, analyzeCompatibilityReport } from "@karis-ky/escrow-sdk";
+
+const client = new EscrowClient(contractId, rpcUrl);
+const report = await client.checkUpgradeCompatibility(newWasmHash);
+const result = analyzeCompatibilityReport(report);
+
+if (!result.canProceed) {
+  console.error("Upgrade blocked:", result.explanation);
+  process.exit(1);
+}
+```
+
+**Report fields (contractually frozen)**:
+- `compatible` (boolean): Safe to proceed
+- `reason` (string): Explanation
+- `current_schema` (u32): On-chain schema version
+- `current_interface` (u32): On-chain interface version
+
+### 2. Canary Smoke Tests
+
+Run `scripts/canary-smoke-test.sh` after the first deployment to validate:
+- Liveness (read-only endpoints respond)
+- State consistency (escrow data readable)
+- **NEW**: Upgrade compatibility report has all required fields (typed, machine-readable)
+
+```bash
+# Canary validation with compatibility check
+bash scripts/canary-smoke-test.sh \
+  CAAAA...CONTRACT_ID \
+  escrow-id-123 \
+  <new_wasm_hash_hex>
+```
+
+The script now:
+1. Calls `check_upgrade_compatibility` with the new hash
+2. Parses the returned report's typed fields
+3. **Fails closed** if any field is missing or invalid
+4. Blocks canary deployment if compatibility flag is false
+
+### 3. Event-Based Monitoring
+
+The contract emits [`UpgradeCompatibilityChecked`](../escrow/src/lib.rs) event:
+
+```rust
+#[contractevent]
+pub struct UpgradeCompatibilityChecked {
+  pub name: Symbol,         // "upg_ok"
+  pub compatible: bool,     // Safe to proceed
+  pub current_schema: u32,  // Version from storage
+  pub current_interface: u32, // Interface version
+  pub reason: String,       // Human-readable explanation
+}
+```
+
+Off-chain indexers consume this event to populate dashboard widgets showing upgrade readiness across instances.
+
+### 4. Staged Rollout
+
+- **Canary phase**: Deploy to 5-10% of instances with `is_canary: true` flag
+- **Monitor**: Watch for 24-72 hours; check event logs and investor activity
+- **Production**: Once canary passes, deploy to remaining instances
+
+---
+
 ## Version Transition Matrix
 
 | From | To | Type | Redeploy? | Migrate? | Effort | Notes |

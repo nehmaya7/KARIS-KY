@@ -1269,14 +1269,27 @@ impl LiquifactEscrow {
         // The Soroban SDK does not expose a "check if hash is installed" function,
         // so we assume operators have verified the hash is uploaded before calling
         // this function.
-        UpgradeCompatibilityReport {
+        let report = UpgradeCompatibilityReport {
             compatible: true,
             reason: String::from_str(
                 &env,
                 "Compatibility check advisory: hash appears valid. Always test on testnet before mainnet upgrade.",
             ),
             current_schema,
+            current_interface: CONTRACT_INTERFACE_VERSION,
+        };
+
+        // Emit event for off-chain canary tooling to consume
+        UpgradeCompatibilityChecked {
+            name: symbol_short!("upg_ok"),
+            compatible: report.compatible,
+            current_schema: report.current_schema,
+            current_interface: report.current_interface,
+            reason: report.reason.clone(),
         }
+        .publish(&env);
+
+        report
     }
 
     pub(crate) fn update_maturity_impl(env: Env, new_maturity: u64) -> InvoiceEscrow {
