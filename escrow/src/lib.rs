@@ -356,6 +356,15 @@ pub const SCHEMA_VERSION: u32 = 8;
 /// public entrypoint signatures used by SDKs and external clients.
 pub const CONTRACT_INTERFACE_VERSION: u32 = 2;
 
+/// Current contract interface version; reflects changes to entry-point signatures, parameter lists, or return types.
+///
+/// Incremented whenever user-facing contract behavior changes in ways that require SDK or integration updates.
+/// Not incremented for internal refactors, storage optimizations, or additions of admin-only methods.
+/// Versioned independently from [`SCHEMA_VERSION`] (which tracks internal storage schema).
+///
+/// Used by [`LiquifactEscrow::get_interface_version`] and embedded in build artifacts for off-chain validation.
+pub const CONTRACT_INTERFACE_VERSION: u32 = 1;
+
 /// Upper bound on [`LiquifactEscrow::append_attestation_digest`] entries to keep storage bounded.
 /// Revocation via [`LiquifactEscrow::revoke_attestation_digest`] does not consume a slot.
 pub const MAX_ATTESTATION_APPEND_ENTRIES: u32 = 32;
