@@ -54,8 +54,9 @@ mod validation_tests {
 
         // Empty string (len = 0)
         let empty: String = "".into();
-        assert!(
-            validate_invoice_id(&env, &empty).is_err(),
+        assert_eq!(
+            validate_invoice_id(&env, &empty).unwrap_err(),
+            EscrowError::InvoiceIdInvalidLength,
             "Empty string should fail"
         );
 
@@ -68,8 +69,9 @@ mod validation_tests {
 
         // Over max length (33 chars)
         let over_max: String = "a".repeat(33).into();
-        assert!(
-            validate_invoice_id(&env, &over_max).is_err(),
+        assert_eq!(
+            validate_invoice_id(&env, &over_max).unwrap_err(),
+            EscrowError::InvoiceIdInvalidLength,
             "Over max length should fail"
         );
     }
@@ -92,7 +94,12 @@ mod validation_tests {
         for id_str in invalid_ids {
             let invoice_id: String = id_str.into();
             let result = validate_invoice_id(&env, &invoice_id);
-            assert!(result.is_err(), "Invalid chars should fail for: {}", id_str);
+            assert_eq!(
+                result.unwrap_err(),
+                EscrowError::InvoiceIdInvalidCharset,
+                "Invalid chars should fail for: {}",
+                id_str
+            );
         }
     }
 
@@ -100,11 +107,20 @@ mod validation_tests {
     #[test]
     fn test_positive_amount_boundary() {
         // Zero is invalid
-        assert!(validate_positive_amount(0).is_err());
+        assert_eq!(
+            validate_positive_amount(0),
+            Err(EscrowError::FundingAmountNotPositive)
+        );
 
         // Negative is invalid
-        assert!(validate_positive_amount(-1).is_err());
-        assert!(validate_positive_amount(i128::MIN).is_err());
+        assert_eq!(
+            validate_positive_amount(-1),
+            Err(EscrowError::FundingAmountNotPositive)
+        );
+        assert_eq!(
+            validate_positive_amount(i128::MIN),
+            Err(EscrowError::FundingAmountNotPositive)
+        );
 
         // Positive is valid
         assert!(validate_positive_amount(1).is_ok());
@@ -121,10 +137,22 @@ mod validation_tests {
         assert!(validate_yield_bps(10000).is_ok());
 
         // Invalid: outside range
-        assert!(validate_yield_bps(-1).is_err());
-        assert!(validate_yield_bps(10001).is_err());
-        assert!(validate_yield_bps(i64::MAX).is_err());
-        assert!(validate_yield_bps(i64::MIN).is_err());
+        assert_eq!(
+            validate_yield_bps(-1),
+            Err(EscrowError::YieldBpsOutOfRange)
+        );
+        assert_eq!(
+            validate_yield_bps(10001),
+            Err(EscrowError::YieldBpsOutOfRange)
+        );
+        assert_eq!(
+            validate_yield_bps(i64::MAX),
+            Err(EscrowError::YieldBpsOutOfRange)
+        );
+        assert_eq!(
+            validate_yield_bps(i64::MIN),
+            Err(EscrowError::YieldBpsOutOfRange)
+        );
     }
 
     /// Test batch size validation
@@ -182,13 +210,16 @@ mod validation_tests {
     fn test_value_not_exceeds() {
         assert!(validate_not_exceeds(5, 10, EscrowError::YieldBpsOutOfRange).is_ok());
         assert!(validate_not_exceeds(10, 10, EscrowError::YieldBpsOutOfRange).is_ok());
-        assert!(validate_not_exceeds(11, 10, EscrowError::YieldBpsOutOfRange).is_err());
+        assert_eq!(
+            validate_not_exceeds(11, 10, EscrowError::YieldBpsOutOfRange),
+            Err(EscrowError::YieldBpsOutOfRange)
+        );
         assert!(
             validate_not_exceeds(i128::MAX, i128::MAX, EscrowError::YieldBpsOutOfRange).is_ok()
         );
-        assert!(
-            validate_not_exceeds(i128::MAX, i128::MAX - 1, EscrowError::YieldBpsOutOfRange)
-                .is_err()
+        assert_eq!(
+            validate_not_exceeds(i128::MAX, i128::MAX - 1, EscrowError::YieldBpsOutOfRange),
+            Err(EscrowError::YieldBpsOutOfRange)
         );
     }
 
@@ -200,10 +231,16 @@ mod validation_tests {
         assert!(validate_strictly_lower(0, 1, EscrowError::NewCapNotLower).is_ok());
 
         // Equal should fail
-        assert!(validate_strictly_lower(10, 10, EscrowError::NewCapNotLower).is_err());
+        assert_eq!(
+            validate_strictly_lower(10, 10, EscrowError::NewCapNotLower),
+            Err(EscrowError::NewCapNotLower)
+        );
 
         // Higher should fail
-        assert!(validate_strictly_lower(11, 10, EscrowError::NewCapNotLower).is_err());
+        assert_eq!(
+            validate_strictly_lower(11, 10, EscrowError::NewCapNotLower),
+            Err(EscrowError::NewCapNotLower)
+        );
     }
 
     /// Test numeric range validation
@@ -215,10 +252,16 @@ mod validation_tests {
         assert!(validate_range(10, 0, 10, EscrowError::YieldBpsOutOfRange).is_ok());
 
         // Invalid: below range
-        assert!(validate_range(-1, 0, 10, EscrowError::YieldBpsOutOfRange).is_err());
+        assert_eq!(
+            validate_range(-1, 0, 10, EscrowError::YieldBpsOutOfRange),
+            Err(EscrowError::YieldBpsOutOfRange)
+        );
 
         // Invalid: above range
-        assert!(validate_range(11, 0, 10, EscrowError::YieldBpsOutOfRange).is_err());
+        assert_eq!(
+            validate_range(11, 0, 10, EscrowError::YieldBpsOutOfRange),
+            Err(EscrowError::YieldBpsOutOfRange)
+        );
     }
 
     /// Test positive value validation
@@ -230,10 +273,17 @@ mod validation_tests {
             validate_positive_value(i128::MAX, EscrowError::MinContributionNotPositive).is_ok()
         );
 
-        assert!(validate_positive_value(0, EscrowError::MinContributionNotPositive).is_err());
-        assert!(validate_positive_value(-1, EscrowError::MinContributionNotPositive).is_err());
-        assert!(
-            validate_positive_value(i128::MIN, EscrowError::MinContributionNotPositive).is_err()
+        assert_eq!(
+            validate_positive_value(0, EscrowError::MinContributionNotPositive),
+            Err(EscrowError::MinContributionNotPositive)
+        );
+        assert_eq!(
+            validate_positive_value(-1, EscrowError::MinContributionNotPositive),
+            Err(EscrowError::MinContributionNotPositive)
+        );
+        assert_eq!(
+            validate_positive_value(i128::MIN, EscrowError::MinContributionNotPositive),
+            Err(EscrowError::MinContributionNotPositive)
         );
     }
 
@@ -243,7 +293,10 @@ mod validation_tests {
         assert!(validate_nonzero(1, EscrowError::MaxUniqueInvestorsNotPositive).is_ok());
         assert!(validate_nonzero(u32::MAX, EscrowError::MaxUniqueInvestorsNotPositive).is_ok());
 
-        assert!(validate_nonzero(0, EscrowError::MaxUniqueInvestorsNotPositive).is_err());
+        assert_eq!(
+            validate_nonzero(0, EscrowError::MaxUniqueInvestorsNotPositive),
+            Err(EscrowError::MaxUniqueInvestorsNotPositive)
+        );
     }
 
     /// Test string max length validation
@@ -256,7 +309,10 @@ mod validation_tests {
         assert!(validate_string_max_length(&exact, 32).is_ok());
 
         let over: String = "a".repeat(33).into();
-        assert!(validate_string_max_length(&over, 32).is_err());
+        assert_eq!(
+            validate_string_max_length(&over, 32),
+            Err(EscrowError::InvoiceIdInvalidLength)
+        );
     }
 
     /// Test string not empty validation
@@ -270,7 +326,7 @@ mod validation_tests {
         let not_empty_result =
             validate_string_not_empty(&not_empty, EscrowError::CollateralAssetEmpty);
 
-        assert!(empty_result.is_err());
+        assert_eq!(empty_result, Err(EscrowError::CollateralAssetEmpty));
         assert!(not_empty_result.is_ok());
     }
 
@@ -287,8 +343,9 @@ mod validation_tests {
         );
 
         // Same address should fail
-        assert!(
-            validate_addresses_differ(&addr1, &addr1, EscrowError::NewSmeSameAsCurrent).is_err()
+        assert_eq!(
+            validate_addresses_differ(&addr1, &addr1, EscrowError::NewSmeSameAsCurrent),
+            Err(EscrowError::NewSmeSameAsCurrent)
         );
     }
 
@@ -326,7 +383,7 @@ mod validation_tests {
         );
 
         // Should fail with AmountMustBePositive
-        assert!(result.is_err());
+        crate::tests::assert_contract_error(result, EscrowError::AmountMustBePositive);
     }
 
     /// Integration test: invalid yield_bps caught by validation
@@ -363,7 +420,7 @@ mod validation_tests {
         );
 
         // Should fail with YieldBpsOutOfRange
-        assert!(result.is_err());
+        crate::tests::assert_contract_error(result, EscrowError::YieldBpsOutOfRange);
     }
 
     /// Integration test: invalid invoice_id caught by validation
@@ -400,7 +457,7 @@ mod validation_tests {
         );
 
         // Should fail with InvoiceIdInvalidLength
-        assert!(result.is_err());
+        crate::tests::assert_contract_error(result, EscrowError::InvoiceIdInvalidLength);
     }
 
     /// Test: min_contribution must be positive if set
@@ -437,7 +494,7 @@ mod validation_tests {
         );
 
         // Should fail with MinContributionNotPositive
-        assert!(result.is_err());
+        crate::tests::assert_contract_error(result, EscrowError::MinContributionNotPositive);
     }
 
     /// Test: min_contribution must not exceed amount
@@ -474,6 +531,6 @@ mod validation_tests {
         );
 
         // Should fail with MinContributionExceedsAmount
-        assert!(result.is_err());
+        crate::tests::assert_contract_error(result, EscrowError::MinContributionExceedsAmount);
     }
 }

@@ -211,6 +211,27 @@ bash scripts/run-test-tier.sh fast --coverage --html --output-dir coverage-html
 bash scripts/run-test-tier.sh slow
 ```
 
+## Mutation Testing
+
+The nightly **Nightly mutation testing** workflow runs `cargo-mutants` against
+`escrow/src/funding.rs`, `settlement.rs`, `validation.rs`, `admin.rs`, and
+`sharding.rs`. Test helper functions and generated code are excluded. Results
+are informational and do not gate merges; the job summary reports per-module
+scores and deltas against [`docs/mutation-baseline.md`](docs/mutation-baseline.md),
+and the workflow artifact retains the detailed mutant outcomes, diffs, and logs.
+
+To run a focused suite locally from `escrow/`:
+
+```bash
+cargo install --locked --version 27.1.0 cargo-mutants
+cargo mutants --package karis_ky_escrow --file src/funding.rs --exclude-re test_ --timeout 120 --jobs 2
+```
+
+Replace `funding.rs` with another curated module as needed. Review missed
+mutants for behavior-level assertion gaps; record each survivor's owner
+disposition in the baseline document rather than treating every survivor as a
+test defect.
+
 ---
 
 ## Test Verification Checklist
