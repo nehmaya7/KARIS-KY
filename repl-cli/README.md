@@ -9,7 +9,17 @@ It delegates contract invocation to the [Stellar CLI](https://developers.stellar
 - The `stellar` CLI installed and configured for the target network
 - A deployed escrow contract ID
 
-## Start
+**Session management:**
+- `instances` — List all registered contract instances with active marker
+- `switch <alias>` — Switch the active instance without restarting the REPL
+- `cache status` — Show which commands are cached per instance
+- `cache clear` — Evict the active instance's cache
+- `cache clear all` — Evict every instance's cache
+- `cache clear <alias>` — Evict a specific instance's cache
+
+**Output format:** Every response is a JSON object with `_meta` (instance, contract, network, cached) and `data` fields.
+
+**Prompt format:** `escrow[alias@network]>` — always identifies the active instance.
 
 Set `CONTRACT_ID` and optionally `NETWORK` and `SOURCE`, then start the REPL:
 
@@ -17,14 +27,158 @@ Set `CONTRACT_ID` and optionally `NETWORK` and `SOURCE`, then start the REPL:
 CONTRACT_ID=C... NETWORK=testnet npm start
 ```
 
-`SOURCE` is optional and is only needed when required by the Stellar CLI configuration.
-The diagnostic contract entrypoint itself does not require authorization.
+Binary: `target/release/escrow-repl`
+
+## Usage
+
+### Demo mode (no contract required)
+
+```bash
+escrow-repl
+```
+
+Runs in **demo mode** with mock data. The prompt shows `escrow[default@testnet]>`.
+
+### Single instance
+
+```bash
+escrow-repl --network testnet --contract CABC123...
+```
+
+### Multiple instances
+
+Pass a comma-separated `alias:CONTRACT_ID` list:
+
+```bash
+escrow-repl \
+  --network testnet \
+  --contracts "inv1:CABC123...,inv2:CDEF456..."
+```
+
+Or set the environment variable (useful in scripts and CI):
+
+```bash
+export ESCROW_CONTRACTS="inv1:CABC123...,inv2:CDEF456..."
+escrow-repl --network testnet
+```
+
+### Network presets
+
+The `--network` flag selects a predefined RPC endpoint. Supported values:
+
+| Network   | RPC URL                                        |
+|-----------|------------------------------------------------|
+| `testnet` | `https://soroban-testnet.stellar.org`          |
+| `mainnet` | `https://soroban-mainnet.stellar.org`          |
+| `local`   | `http://localhost:8000`                        |
+
+Unknown values print a helpful error listing the valid presets.
+
+### Connect to testnet
+
+```bash
+escrow-repl --network testnet --contract CBXYZ123...
+```
+
+### Connect to mainnet
+
+```bash
+escrow-repl --network mainnet --contract CBXYZ123...
+```
+
+### Connect to local validator
+
+```bash
+escrow-repl --network local --contract CBXYZ123...
+```
+
+### Custom RPC endpoint
+
+`--rpc-url` overrides the endpoint selected by `--network`:
+
+```bash
+escrow-repl --network testnet --rpc-url https://custom-rpc.example.com --contract CBXYZ123...
+```
 
 ## Commands
 
-- `diagnose` invokes `detect_state_inconsistencies` on the configured contract and prints the report returned by the Stellar CLI. Invocation failures are reported to stderr.
-- `help` lists available commands.
-- `quit` or `exit` leaves the REPL.
+### Read commands (target: active instance)
+
+**All read command responses** include a `_meta` envelope:
+
+```json
+{
+  "_meta": {
+    "instance": "inv1",
+    "contract": "CABC123...",
+    "network": "testnet",
+    "cached": false
+  },
+  "data": { ... }
+}
+```
+
+`"cached": true` means the result came from the session cache (not a fresh read).
+Use `cache clear` before re-reading after any on-chain mutation.
+
+### `instances`
+
+List all registered contract instances.
+
+```
+escrow[inv1@testnet]> instances
+```
+
+**Output:**
+```json
+{
+  "_meta": { "network": "testnet" },
+  "instances": [
+    { "alias": "inv1", "contract": "CABC...", "active": true, "cached_commands": ["get_escrow"] },
+    { "alias": "inv2", "contract": "CDEF...", "active": false, "cached_commands": [] }
+  ]
+}
+```
+
+### `switch <alias>`
+
+Make a named instance the active target. All subsequent read commands
+operate on that instance. The prompt updates immediately.
+
+```
+escrow[inv1@testnet]> switch inv2
+```
+
+**Output:**
+```json
+{
+  "_meta": { "instance": "inv2", "contract": "CDEF...", "network": "testnet" },
+  "switched_to": "inv2"
+}
+```
+
+If the alias is unknown, the error lists all registered aliases:
+```
+Error: Unknown instance alias 'typo'. Registered aliases: inv1, inv2. Use 'instances' to list all.
+```
+
+### Cache commands
+
+```
+escrow[inv1@testnet]> cache status          # show cached commands per instance
+escrow[inv1@testnet]> cache clear           # clear active instance's cache
+escrow[inv1@testnet]> cache clear all       # clear every instance's cache
+escrow[inv1@testnet]> cache clear inv2      # clear a named instance's cache
+```
+
+**Staleness:** cache entries reflect on-chain state at the time of the last
+read. They are not automatically invalidated. Always run `cache clear` after
+any mutating operation (fund, settle, set_legal_hold, pause_dispute, etc.)
+before re-reading.
+
+---
+
+### `get_escrow`
 
 The diagnostic is read-only with respect to contract storage; it does not repair
 inconsistencies. The contract may emit its diagnostic event when any inconsistency
