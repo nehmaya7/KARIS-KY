@@ -160,12 +160,58 @@ This table must match the `migrate` rustdoc in `escrow/src/lib.rs`.
 | Condition | Typed error |
 |-----------|-------------|
 | `stored_version != from_version` | `EscrowError::MigrationVersionMismatch` |
+| Migration already applied; replay detected | `EscrowError::MigrationAlreadyApplied` |
 | `from_version >= SCHEMA_VERSION` | `EscrowError::AlreadyCurrentSchemaVersion` |
 | Any `from_version < SCHEMA_VERSION` without an implemented migration branch | `EscrowError::NoMigrationPath` |
 
 Because Soroban aborts the transaction on contract panic, these errors perform
 no storage writes in the current release. Operators must not call `migrate()` as
 a bookkeeping step after additive upgrades.
+
+### Migration idempotency and replay protection
+
+**Starting from schema version 7**, the `migrate()` entrypoint enforces idempotency via a
+stored nonce [`DataKey::MigrationExecutionLog`]:
+
+- After a successful migration, a nonce is written to prevent re-application of the same
+  version transition to the same instance.
+- If you call `migrate(from_version)` twice, the second call fails with 
+  [`EscrowError::MigrationAlreadyApplied`] (code 93).
+- This is a safety measure to prevent double-application of state transformations
+  (e.g., yield recalculations, per-investor claim locks, collateral audits).
+
+**Operator action:** Do not retry a `migrate()` call if you receive error code 93. Instead:
+
+1. Verify the on-chain version with `get_version()`.
+2. If it matches your target, the migration succeeded.
+3. If it does not, investigate the first call's failure reason and contact governance.
+
+**Developer action:** When implementing a migration path (v6 → v7, etc.):
+
+```rust
+if from_version == 6 && SCHEMA_VERSION == 7 {
+    // 1. Perform state transformation
+    // ... your migration logic ...
+    
+    // 2. Write new version (must be last state write)
+    env.storage().instance().set(&DataKey::Version, &7u32);
+    
+    // 3. Write idempotency nonce in same transaction (prevents replay)
+    env.storage().instance().set(
+        &DataKey::MigrationExecutionLog(6, 7),
+        &env.ledger().sequence(),
+    );
+    
+    // 4. Optional: Record completion timestamp for audit trails
+    env.storage().instance().set(
+        &DataKey::MigrationCompletedAt(6, 7),
+        &env.ledger().timestamp(),
+    );
+    
+    // 5. Return new version
+    return 7;
+}
+```
 
 ---
 
@@ -224,6 +270,25 @@ cargo llvm-cov \
 # 7. Confirm WASM artifact exists
 ls target/wasm32v1-none/release/karis-ky_escrow.wasm
 ```
+
+### Local WASM size attribution
+
+For CI-equivalent function-level attribution, install Twiggy and run the
+attribution script against a release WASM. Add `--baseline-wasm <path>` to
+compare symbols against another build; when a prior build is available, CI
+includes the largest growth and shrinkage symbols in the job summary if the
+size gate fails or the total binary changes by at least 1%.
+
+```bash
+cargo install twiggy --version 0.8.0 --locked
+cargo build --target wasm32v1-none --release -p karis_ky_escrow
+python3 scripts/wasm_size_attribution.py \
+  --wasm target/wasm32v1-none/release/karis_ky_escrow.wasm \
+  --out-dir /tmp/wasm-size-attribution
+```
+
+See the [dependency policy](escrow-dependency-policy.md#wasm-size-attribution)
+for the baseline-build and symbol-diff commands.
 
 ### Contract security checklist
 
@@ -505,6 +570,154 @@ deployment.
 8. Attempt settle → succeeds (assuming maturity and other preconditions met)
 ```
 
+## Anomaly Breaker Alert and Resume
+
+### Overview
+
+The **token anomaly breaker** is an automatic operational pause triggered when a funding token exhibits repeated transfer failures. If a token is broken (rebasing, fee-on-transfer, inconsistent balance arithmetic) or the network is degraded, repeated retry attempts can degrade ledger state. The breaker pauses the escrow after a threshold of anomalies is reached, requiring explicit admin acknowledgment before operations resume.
+
+### Anomaly Types (Error Codes 36–41)
+
+Tracked anomalies are transfer failures that indicate a problematic token or network:
+
+| Error Code | Error Name | Cause |
+|------------|-----------|-------|
+| 36 | `TransferAmountNotPositive` | Caller tried to transfer ≤ 0 amount |
+| 37 | `InsufficientTokenBalanceBeforeTransfer` | Sender balance too low pre-transfer |
+| 38 | `SenderBalanceUnderflow` | Sender balance delta calculation underflowed |
+| 39 | `RecipientBalanceUnderflow` | Recipient balance delta calculation underflowed |
+| 40 | `SenderBalanceDeltaMismatch` | Sender balance decreased by ≠ transfer amount |
+| 41 | `RecipientBalanceDeltaMismatch` | Recipient balance increased by ≠ transfer amount |
+
+Codes 40–41 indicate a non-compliant token (rebasing, fee-on-transfer, or hooks). Codes 37–39 may indicate insufficient balance or overflow issues.
+
+### Threshold and Window
+
+- **Threshold:** `TOKEN_ANOMALY_THRESHOLD = 3` anomalies
+- **Window:** `TOKEN_ANOMALY_WINDOW_LEDGERS = 3600` ledgers (~1 hour at 1 ledger/second)
+
+When the third anomaly is recorded within this 1-hour window for a single funding token, the escrow is **immediately auto-paused** and event `TokenAnomalyBreakerTripped` is emitted.
+
+### Event Structure
+
+```rust
+#[contractevent]
+pub struct TokenAnomalyBreakerTripped {
+    #[topic]
+    pub name: Symbol,                    // "tok_brk"
+    #[topic]
+    pub invoice_id: Symbol,              // invoice id
+    #[topic]
+    pub token: Address,                  // problematic token address
+    pub error_code: u32,                 // the error (36–41) that triggered
+    pub anomaly_count: u32,              // count in window
+    pub threshold: u32,                  // threshold (3)
+    pub tripped_at_ledger: u32,          // ledger sequence of breach
+}
+```
+
+### Operational Flow
+
+#### 1. Alert and Investigation
+
+**Alerting hook** (`backend/health-alerts.js`):
+```javascript
+const hook = createEscrowHealthAlert({
+  webhookUrl: process.env.ANOMALY_BREAKER_WEBHOOK_URL,
+});
+
+// Triggered on TokenAnomalyBreakerTripped event
+await hook({ warning_type: 'token_anomaly_breaker_tripped', token: '...', error_code: 40, ... });
+```
+
+**On-call team receives alert with:**
+- Invoice ID
+- Token address (verify it's legitimate)
+- Error code (verify token compliance)
+- Anomaly count and threshold
+
+**Investigation checklist:**
+- [ ] Is the token address in the governance allowlist?
+- [ ] Has the token contract been upgraded recently?
+- [ ] Is there network degradation or Soroban host issues?
+- [ ] Are other escrows using this token affected?
+
+#### 2. Assessment and Response
+
+**If token is broken (error codes 40–41, repeatedly):**
+- Do not resume; escalate to governance
+- Create new escrow with compliant token
+- Mark old escrow as "paused pending replacement"
+
+**If token is legitimate but transient issue (error codes 37–39, single spike):**
+- Wait for root cause (network, Soroban host)
+- Verify error rate returns to zero
+- Admin resumes after 30 minutes of no new anomalies
+
+**If false positive (network blip resolved):**
+- Wait for window expiry (~1 hour) or manually resume immediately
+
+#### 3. Manual Resume
+
+**Admin resumes the escrow:**
+```bash
+# Via SDK
+await client.set_escrow_paused(false, { admin_key });
+
+# Via Stellar CLI
+stellar contract invoke \
+  --contract-id <escrow-addr> \
+  --fn set_escrow_paused \
+  --auth admin \
+  -- false
+```
+
+**After resume:**
+- Mutations (`fund`, `settle`, `withdraw`, etc.) are unblocked
+- Anomaly counter continues tracking; a new breach is possible if issues persist
+- Event `EscrowPaused { paused: 0 }` is emitted for audit trail
+
+### Runbook: Token Replacement (Governance Path)
+
+If a token is confirmed broken:
+
+1. **Vote to remove from allowlist** (governance proposal)
+2. **Archive paused escrow** (admin calls `archive_escrow()` after all investors are made whole)
+3. **Create replacement escrow** with new compliant token
+4. **Notify investors** of new invoice id / escrow address
+5. **Monitor:** both old and new escrow for settle/claim events
+
+### Automation: Health Alerts Backend
+
+**File:** `backend/health-alerts.js`
+
+**Integration:**
+```javascript
+const { createEscrowHealthAlert } = require('./health-alerts.js');
+
+const anomalyBreakerAlert = createEscrowHealthAlert({
+  webhookUrl: process.env.ANOMALY_BREAKER_WEBHOOK_URL,
+  logger: pino.child({ module: 'anomaly-breaker' }),
+});
+
+// In event listener:
+if (event.name === 'TokenAnomalyBreakerTripped') {
+  await anomalyBreakerAlert({
+    invoice_id: event.invoice_id,
+    token: event.token,
+    error_code: event.error_code,
+    anomaly_count: event.anomaly_count,
+    threshold: event.threshold,
+    tripped_at_ledger: event.tripped_at_ledger,
+  });
+  
+  // Notify Slack / PagerDuty
+  await notifyOncall(
+    `🚨 Token Anomaly Breaker Tripped: ${event.invoice_id} (token: ${event.token}, error: ${event.error_code})`
+  );
+}
+```
+
 ### Monitoring and alerting
 
 Operators should set up alerts for:
@@ -518,13 +731,174 @@ Operators should set up alerts for:
   legal hold is cleared, ensure the pause is either manually resolved or allowed
   to expire; do not leave a paused escrow in production without active
   governance review.
+- **Token anomaly breaker trips:** alert on `TokenAnomalyBreakerTripped` events;
+  escalate to on-call team with token allowlist verification and runbook link.
 
 See [`docs/DEPLOYER_SECURITY.md`](DEPLOYER_SECURITY.md) §3.1 for event
 monitoring setup.
 
+### Indexer resume and gap recovery
+
+The indexer cursor is stored in the same SQLite transaction as the event
+idempotency keys and projection writes. Restart the worker with the same
+persistent database file; it resumes at the last committed ledger and replays
+an interrupted batch safely. Do not delete the database or move the cursor
+forward manually.
+
+When ledger range checks find a gap, the worker enters backfill mode and asks
+the configured historical RPC source for the missing ranges. Follow
+`karis_indexer_backfill_mode`, `karis_indexer_backfill_progress_ledger`, and
+the structured progress logs. If a gap remains, the cursor does not advance:
+restore historical RPC availability and retry the worker. Confirm backfill
+completion and cursor catch-up before closing the incident.
+
+### Prometheus alert thresholds (concrete metric names)
+
+The backend exposes Prometheus metrics at `/metrics` (see
+[`docs/escrow-indexer.md`](escrow-indexer.md) for the full metric catalogue).
+Configure these indexer rules in the paging alert manager:
+
+| Signal | Metric | Suggested threshold |
+|--------|--------|---------------------|
+| Cursor lag warning | `karis_indexer_cursor_lag_ledgers` | `> 5` for 2m |
+| Cursor lag critical/page | `karis_indexer_cursor_lag_ledgers` | `> 25` for 5m |
+| Backfill stalled/page | `karis_indexer_backfill_mode` | `== 1` for 5m |
+| Backfill failures | `karis_indexer_backfill_runs_total{outcome="failed"}` | `increase(...[5m]) > 0` |
+| RPC breaker open | `escrow_rpc_breaker_state` | `== 1` for 2m |
+| RPC retries | `escrow_rpc_retries_total` | `rate(escrow_rpc_retries_total[5m]) > 1` |
+| HTTP latency | `escrow_http_request_duration_seconds` | p95 `> 1.0` for 10m |
+| HTTP 5xx rate | `escrow_http_requests_total{status=~"5.."}` | `rate(...[5m]) > 0.05` |
+| Contract errors | `escrow_contract_errors_total` | `increase(...[5m]) > 0` for critical codes |
+
+A ready-to-import Grafana dashboard is committed at
+[`docs/grafana-escrow-dashboard.json`](grafana-escrow-dashboard.json).
+=======
+
+
 ---
 
-## 9. Security notes for operators
+## 9. State audit entrypoint: Detecting ledger-wide inconsistencies
+
+### Scheduled audits via `run_state_audit()`
+
+The admin-gated `run_state_audit()` entrypoint checks all 10 logical invariants and emits a `StateInconsistenciesDetected` event with stable machine-readable identifiers. This is designed for:
+
+- **Scheduled compliance audits** (e.g., daily at 00:00 UTC, weekly for critical instances)
+- **Incident investigation** (operator-initiated when anomalies are suspected)
+- **Governance-triggered verification** (block votes to audit after contested settlement)
+
+**Usage:**
+
+```bash
+# Call the admin-gated audit
+stellar contract invoke \
+  --source-account ADMIN_ACCOUNT \
+  --rpc-url https://soroban-testnet.stellar.org \
+  --network-passphrase "Test SDF Network ; September 2015" \
+  --contract-id C1234...ABCD \
+  -- run_state_audit
+
+# Event emitted on-chain:
+# StateInconsistenciesDetected {
+#   invoice_id: "INV001",
+#   report: { 
+#     failed_check_count: 1,
+#     failed_check_identifiers: ["fd_exc"],
+#     ... (all 10 boolean flags)
+#   }
+# }
+```
+
+Index this event and correlate the returned identifiers with the remediation table below.
+
+### Read-Only Detector (No Permissions Required)
+
+`detect_state_inconsistencies()` performs the same checks but emits **no events** and requires **no authorization**. Use this for:
+
+- Frequent polling (safe to call in loops)
+- Off-chain monitoring without on-chain footprint
+- Diagnostic queries during incident response
+
+Both getters return the same `StateInconsistencyReport` with stable identifiers, ensuring off-chain tools and on-chain events use the same classification.
+
+### State Inconsistency Identifiers & Remediation
+
+Each of the 10 invariant checks has a stable 6–7 character symbol identifier. Use this table to triage and act:
+
+| Identifier | Check | Condition | Severity | Remediation |
+|-----------|-------|-----------|----------|-----------|
+| **st_pre** | settled_before_maturity_lock | `status == 2` AND `maturity > 0` AND `now < maturity` | 🔴 Critical | Escalate to governance; verify contract settlement logic and manual state edits |
+| **inv_st** | invalid_status_value | `status > 4` | 🔴 Critical | Storage corruption; escalate to infrastructure; do not proceed until root cause identified |
+| **inv_am** | invalid_funding_amounts | `funding_target <= 0` OR `amount <= 0` | 🔴 Critical | Immutable fields corrupted; escalate immediately; do not allow further operations |
+| **fn_no** | no_funders_advanced_status | `unique_funder_count == 0` AND `status >= 1` | 🔴 Critical | Investor records lost; cross-check with historical events; escalate to governance |
+| **sn_mis** | snapshot_missing_post_funded | No snapshot AND `status >= 2` (settled) | 🔴 Critical | Funding close data missing; verify contract version and settlement flow |
+| **fd_exc** | funded_exceeds_target_stale | `funded_amount > funding_target` AND `status == 0` | 🟡 Medium | Expected if SME initiates settlement immediately; verify settlement log; advance status if appropriate |
+| **fd_zero** | funded_zero_status_advanced | `funded_amount == 0` AND `status >= 1` | 🟡 Medium | Unusual but can occur if archived without investors; verify investor claim records |
+| **sn_pre** | snapshot_exists_not_funded | Snapshot exists AND `status < 1` | 🟡 Medium | Benign (extra data, not data loss); may indicate status reset; re-advance to funded if needed |
+| **fd_pos** | funded_positive_status_open | `funded_amount > 0` AND `status == 0` | 🟢 Low | Normal during active fundraising phase; not an error |
+| **fn_ex** | funders_exist_status_open | `unique_funder_count > 0` AND `status == 0` | 🟢 Low | Normal during active fundraising phase; not an error |
+
+**Operator decision tree:**
+
+```
+run_state_audit() returns report with failed_check_count > 0
+
+├─ Check severity (Critical / Medium / Low)
+│
+├─ CRITICAL identifiers present?
+│  ├─ YES → Page on-call immediately
+│  │      → Retrieve full escrow state via get_escrow_summary()
+│  │      → Verify contract code path that led to this state
+│  │      → If legitimate (e.g., admin override), document decision
+│  │      → If accidental, escalate to governance for state reversal
+│  │
+│  └─ NO  → Continue to Medium checks
+│
+├─ MEDIUM identifiers present?
+│  ├─ YES → Create incident ticket
+│  │      → Review recent state transition events (funding, settlement, claims)
+│  │      → Verify settlement flow in settlement.rs
+│  │      → If transient (e.g., just reached funding target), expect auto-advance
+│  │      → If stale, escalate for investigation
+│  │
+│  └─ NO  → Continue to Low checks
+│
+└─ LOW identifiers present?
+   └─ Not an error; log for observability; continue normal operations
+```
+
+### Integration with Compliance & Monitoring
+
+**For Datadog / Splunk / ELK:**
+
+Index the `StateInconsistenciesDetected` event with a `failed_check_count > 0` filter. Alert on:
+- Any CRITICAL identifier
+- Multiple MEDIUM identifiers in a single audit
+- Same identifier appearing 2+ times across different escrow instances
+
+**For Governance:**
+
+Before approving any critical state changes (e.g., cancel, archive, withdraw after dispute), call `run_state_audit()` and attach the results to the proposal. This provides an on-chain audit trail.
+
+**Example governance proposal:**
+
+```
+Proposal: Approve withdrawal of escrow INV001 to SME following disputed settlement claim.
+
+Pre-approval attestation:
+1. Call run_state_audit() ← Verify no critical inconsistencies
+   Report: failed_check_count = 0 ✓
+2. Call get_escrow_summary() ← Confirm status and legal hold
+   Status: 2 (settled), Legal hold: false ✓
+3. Verify claims history via SDK ← Ensure all investor claims processed
+   Claimed: 50/50 unique funders ✓
+
+Approved for withdrawal by governance vote #1234.
+```
+
+---
+
+## 10. Security notes for operators (formerly §9)
 
 ### Token economics (out of scope)
 
@@ -550,6 +924,21 @@ expose that entrypoint, so operators should use redeploy for new WASM.
   authorization, and `accept_admin` requires the proposed successor's
   authorization. Test both steps on Testnet before executing on Mainnet.
 
+### Escrow lifecycle and refunds
+
+Use the [status/action matrix](arch/state-machine.csv) as the canonical reference
+for lifecycle gates and their typed errors. Refunds are available only after
+funding cancellation; each investor can refund once, and a repeat refund returns
+error 144 (`InvestorAlreadyRefunded`). An investor with no recorded contribution
+returns error 143 (`NoContributionToRefund`). Reconcile those typed outcomes
+against the emitted refund events and investor markers rather than treating a
+repeat call as a successful no-op.
+
+Archival is allowed only after settlement, withdrawal, or cancellation. A settled
+escrow cannot be archived while investor payouts remain unclaimed. After archival,
+refunds are closed, so complete investor refunds before archiving cancelled
+escrows.
+
 ### `migrate()` is not a no-op
 
 Calling `migrate()` with a mismatched `from_version` **panics and aborts the
@@ -559,7 +948,7 @@ first implementing the migration path.
 
 ---
 
-## 10. Version compatibility matrix
+## 11. Version compatibility matrix
 
 | WASM version (SCHEMA_VERSION) | Can read data from | Notes |
 |-------------------------------|-------------------|-------|

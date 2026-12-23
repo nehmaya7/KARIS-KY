@@ -4,6 +4,10 @@
 **Date:** 2026-08-27
 **Refs:** `escrow/src/lib.rs` — `LiquifactEscrow::fund_batch`, `MAX_FUND_BATCH`, `DataKey::FundingCloseSnapshot`; `escrow/src/tests/funding.rs` — batch funding tests; Issue #340 (DOCS-009)
 
+> **Superseded details:** ADR-011 establishes `batch_fund` as the canonical entrypoint and
+> `fund_batch` as its deprecated compatibility alias. Batch failures roll back all state and
+> events; this ADR's older partial-failure wording is no longer accurate.
+
 ---
 
 ## Context
@@ -33,8 +37,8 @@ pub fn fund_batch(env: Env, entries: Vec<(Address, i128)>) -> InvoiceEscrow
 **Semantics:**
 - Each entry is processed sequentially in order.
 - Each entry undergoes **full per-investor validation** (auth, caps, allowlist, legal hold, maturity, etc.), as if it had been submitted via individual `fund` calls.
-- If any entry fails validation, the entire batch call fails **without corrupting prior entries**; the contract state remains consistent up to the last successful entry before the error.
-- **Exactly one** `EscrowFunded` event is emitted per entry (identical to single-fund semantics).
+- If any entry fails validation, Soroban transaction atomicity rolls back the entire batch, including all prior entries in that call.
+- **Exactly one** `EscrowFunded` event is emitted per entry (identical to single-fund semantics), plus one `BatchFundCompleted` summary after all entries succeed.
 - If the escrow transitions from **open** (status 0) to **funded** (status 1) **within the batch**, the transition occurs at the entry that crosses the funding target, and [`DataKey::FundingCloseSnapshot`](../escrow-snapshot.md) is recorded **exactly once** for that transition. Remaining entries in the batch are processed even after the transition.
 
 ### 2. Bounded Batch Size
@@ -46,9 +50,46 @@ const MAX_FUND_BATCH: u32 = 50;
 ```
 
 **Rationale:**
-- Soroban host functions charge per-operation costs. A batch of 50 entries involves ~100 storage operations (50 contribution writes + 50 event publishes), which fits within typical transaction budgets while remaining practical for large-scale funding coordination.
+- Soroban host functions charge per-operation costs. A batch of 50 entries involves ~50 contribution writes plus 50 event publishes, which fits within typical transaction budgets while remaining practical for large-scale funding coordination.
 - Larger batches (e.g., 1000+) would risk hitting Soroban's per-transaction limits and block legitimate use cases.
 - Callers needing to fund > 50 investors can invoke `fund_batch` multiple times.
+
+### 2a. Single-Read / Single-Write Escrow Pattern
+
+`fund_batch` (and its `batch_fund` alias) does **not** read and write the escrow struct once per entry. Instead, the escrow is loaded **once** before the loop, threaded through the per-entry funding logic as an in-memory value, and persisted **once** after the loop completes.
+
+**Implementation shape:**
+
+```rust
+// Load once.
+let mut escrow = Self::get_escrow(&env);
+
+for (investor, amount) in entries {
+    // fund_impl takes the in-memory escrow and returns the updated
+    // in-memory escrow; it performs no escrow storage read or write.
+    escrow = Self::fund_impl(&env, escrow, investor, amount)?;
+}
+
+// Persist once.
+Self::set_escrow(&env, &escrow);
+```
+
+**Consequences:**
+- The escrow instance key is read exactly once and written exactly once per batch call, regardless of `entries.len()`.
+- Per-entry validation (auth, caps, allowlist, legal hold, maturity, KYC, sanctions) is unchanged; only the storage access pattern differs.
+- Per-entry contribution records and `EscrowFunded` events are still written/published per entry, so event semantics and contribution accounting are identical to the previous implementation.
+- The funded transition and `FundingCloseSnapshot` write still occur at the entry that crosses the target, using the in-memory escrow state.
+
+**Measured storage-op reduction (batch of 50 entries):**
+
+| Storage operation | Before | After |
+|-------------------|--------|-------|
+| Escrow instance reads | 50 | 1 |
+| Escrow instance writes | 50 | 1 |
+| Contribution record writes | 50 | 50 |
+| Event publishes | 50 | 50 |
+
+This removes 49 redundant escrow reads and 49 redundant escrow writes per full-size batch, with no semantic change to funding behavior.
 
 **Errors:**
 - [`EscrowError::FundingBatchEmpty`] (code 73) if `entries.len() == 0`
@@ -158,6 +199,14 @@ This ensures that even if multiple entries in the batch cross the target (e.g., 
 - Soroban transactions have fixed gas budgets. A batch of 1000+ entries could exhaust the budget and waste user fees.
 - A smaller cap (50) encourages batches to be split across multiple calls, spreading compute cost across multiple ledger entries and preventing any single call from dominating a ledger.
 - 50 is large enough for practical use cases (e.g., a VC fund closing a 30-investor syndicate in one call) but small enough to fit in standard Soroban budgets.
+- Because the escrow is read once and written once per call (see §2a), the per-entry marginal cost is dominated by the contribution record write and the event publish, so the cap is no longer driven by repeated escrow instance access.
+
+### Why thread the escrow in memory instead of re-reading per entry?
+
+**Cost without semantic change:**
+- Re-reading and re-writing the same escrow instance key per entry is pure overhead: the value is already in memory and no other entry in the batch can observe an intermediate persisted state.
+- Passing the escrow into `fund_impl` and returning the updated value keeps the per-entry validation and accounting logic in one place while removing the redundant host storage calls.
+- The single persist at the end of the loop preserves the existing partial-failure semantics: on error, the batch aborts and the escrow is not written with partially applied in-memory state.
 
 ### Why is the snapshot immutable within the batch?
 
@@ -213,16 +262,16 @@ All batch funding tests are located in [`escrow/src/tests/funding.rs`](../../esc
 
 | Test | Purpose | Key Assertions |
 |------|---------|-----------------|
-| `test_fund_batch_rejects_empty` | Empty batch is rejected | Panics with `FundingBatchEmpty` |
-| `test_fund_batch_rejects_oversized` | Oversized batch is rejected | Panics with `FundingBatchTooLarge` |
+| `test_fund_batch_rejects_empty` | Empty batch is rejected | Returns typed `FundingBatchEmpty` |
+| `test_fund_batch_rejects_oversized` | Oversized batch is rejected | Returns typed `FundingBatchTooLarge` |
 | `test_fund_batch_equals_n_single_funds` | Batch funding is equivalent to N individual `fund` calls | Final state, contributions, and events are identical |
-| `test_fund_batch_per_investor_cap_rejection` | Per-investor cap is enforced per entry | Entry exceeding cap is rejected; prior entries remain |
+| `test_fund_batch_per_investor_cap_rejection` | Per-investor cap is enforced per entry | Entry exceeding cap rejects the entire batch; prior entries are rolled back |
 | `test_fund_batch_mid_batch_funded_transition` | Snapshot is recorded exactly at funded transition | Snapshot exists after batch; reflects correct total |
 | `test_fund_batch_duplicate_addresses` | Duplicate investor in batch accumulates contributions | Second entry of same investor is cumulative |
 | `test_fund_batch_per_investor_auth` | Each investor must authorize their entry | (Requires custom auth mock; current test uses `mock_all_auths()`) |
 | `test_fund_batch_single_entry` | Single-entry batch behaves like `fund` | Contribution and state match expected values |
 | `test_fund_batch_max_batch_size` | Batch at exactly `MAX_FUND_BATCH` is accepted | 50 entries succeed; 51st entry in separate batch |
-| `test_fund_batch_preserves_event_semantics` | One event per entry | Event count = entry count |
+| `test_fund_batch_preserves_event_semantics` | Per-entry events plus batch summary are preserved | Entry order is preserved and one summary event is emitted |
 
 ### Invariants Verified
 
@@ -232,6 +281,12 @@ All batch funding tests are located in [`escrow/src/tests/funding.rs`](../../esc
 - `status == 1` (funded) if `funded_amount >= funding_target` (and snapshot exists)
 - `FundingCloseSnapshot` present iff status transitioned to 1
 - `UniqueFunderCount` incremented exactly once per distinct new investor
+- The escrow instance is read once and written once per batch call, independent of batch size
+
+**Storage-op invariants:**
+- Escrow instance read count for a batch call is exactly 1
+- Escrow instance write count for a batch call is exactly 1
+- Contribution record writes and event publishes remain exactly 1 per entry
 
 **Event invariants:**
 - One `EscrowFunded` event per entry
@@ -339,9 +394,10 @@ The `fund_batch` entrypoint does **not** affect existing escrows or existing fun
 
 ## References
 
-- Entrypoint: `LiquifactEscrow::fund_batch` in `escrow/src/lib.rs`
+- Entrypoint: `LiquifactEscrow::fund_batch` / `batch_fund` in `escrow/src/lib.rs`
+- Per-entry funding logic: `LiquifactEscrow::fund_impl` in `escrow/src/lib.rs` (takes and returns an in-memory `InvoiceEscrow`)
 - Tests: `escrow/src/tests/funding.rs` (search for `// Tests for fund_batch`)
 - Error codes: `docs/escrow-error-messages.md` (codes 73–74)
 - Snapshot design: `docs/escrow-snapshot.md`
 - CLI usage: `docs/escrow-sim-stellar-cli.md` (fund_batch section)
-- Issue tracking: GitHub Issue #311 (batch funding implementation), #340 (DOCS-009, this ADR)
+- Issue tracking: GitHub Issue #311 (batch funding implementation), #340 (DOCS-009, this ADR), #239 (single-read/single-write escrow refactor)

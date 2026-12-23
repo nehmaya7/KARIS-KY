@@ -270,16 +270,32 @@ mod tests {
         assert!(validate_yield_bps(0).is_ok());
         assert!(validate_yield_bps(5000).is_ok());
         assert!(validate_yield_bps(10000).is_ok());
-        assert!(validate_yield_bps(-1).is_err());
-        assert!(validate_yield_bps(10001).is_err());
+        assert_eq!(
+            validate_yield_bps(-1),
+            Err(EscrowError::YieldBpsOutOfRange)
+        );
+        assert_eq!(
+            validate_yield_bps(10001),
+            Err(EscrowError::YieldBpsOutOfRange)
+        );
     }
 
     #[test]
     fn test_validate_positive_amount() {
         assert!(validate_positive_amount(1).is_ok());
         assert!(validate_positive_amount(1_000_000).is_ok());
-        assert!(validate_positive_amount(0).is_err());
-        assert!(validate_positive_amount(-1).is_err());
+        assert_eq!(
+            validate_positive_amount(0),
+            Err(EscrowError::FundingAmountNotPositive)
+        );
+        assert_eq!(
+            validate_positive_amount(-1),
+            Err(EscrowError::FundingAmountNotPositive)
+        );
+        assert_eq!(
+            validate_positive_amount(i128::MIN),
+            Err(EscrowError::FundingAmountNotPositive)
+        );
     }
 
     #[test]
@@ -300,42 +316,65 @@ mod tests {
         )
         .is_ok());
 
-        assert!(validate_batch_size(
-            0,
-            10,
-            EscrowError::FundingBatchEmpty,
-            EscrowError::FundingBatchTooLarge
-        )
-        .is_err());
+        assert_eq!(
+            validate_batch_size(
+                0,
+                10,
+                EscrowError::FundingBatchEmpty,
+                EscrowError::FundingBatchTooLarge
+            ),
+            Err(EscrowError::FundingBatchEmpty)
+        );
 
-        assert!(validate_batch_size(
-            11,
-            10,
-            EscrowError::FundingBatchEmpty,
-            EscrowError::FundingBatchTooLarge
-        )
-        .is_err());
+        assert_eq!(
+            validate_batch_size(
+                11,
+                10,
+                EscrowError::FundingBatchEmpty,
+                EscrowError::FundingBatchTooLarge
+            ),
+            Err(EscrowError::FundingBatchTooLarge)
+        );
     }
 
     #[test]
     fn test_validate_positive_value() {
         assert!(validate_positive_value(1, EscrowError::MinContributionNotPositive).is_ok());
-        assert!(validate_positive_value(0, EscrowError::MinContributionNotPositive).is_err());
-        assert!(validate_positive_value(-1, EscrowError::MinContributionNotPositive).is_err());
+        assert_eq!(
+            validate_positive_value(0, EscrowError::MinContributionNotPositive),
+            Err(EscrowError::MinContributionNotPositive)
+        );
+        assert_eq!(
+            validate_positive_value(-1, EscrowError::MinContributionNotPositive),
+            Err(EscrowError::MinContributionNotPositive)
+        );
+        assert_eq!(
+            validate_positive_value(i128::MIN, EscrowError::MinContributionNotPositive),
+            Err(EscrowError::MinContributionNotPositive)
+        );
     }
 
     #[test]
     fn test_validate_not_exceeds() {
         assert!(validate_not_exceeds(5, 10, EscrowError::YieldBpsOutOfRange).is_ok());
         assert!(validate_not_exceeds(10, 10, EscrowError::YieldBpsOutOfRange).is_ok());
-        assert!(validate_not_exceeds(11, 10, EscrowError::YieldBpsOutOfRange).is_err());
+        assert_eq!(
+            validate_not_exceeds(11, 10, EscrowError::YieldBpsOutOfRange),
+            Err(EscrowError::YieldBpsOutOfRange)
+        );
     }
 
     #[test]
     fn test_validate_strictly_lower() {
         assert!(validate_strictly_lower(5, 10, EscrowError::NewCapNotLower).is_ok());
-        assert!(validate_strictly_lower(10, 10, EscrowError::NewCapNotLower).is_err());
-        assert!(validate_strictly_lower(11, 10, EscrowError::NewCapNotLower).is_err());
+        assert_eq!(
+            validate_strictly_lower(10, 10, EscrowError::NewCapNotLower),
+            Err(EscrowError::NewCapNotLower)
+        );
+        assert_eq!(
+            validate_strictly_lower(11, 10, EscrowError::NewCapNotLower),
+            Err(EscrowError::NewCapNotLower)
+        );
     }
 
     #[test]
@@ -343,7 +382,13 @@ mod tests {
         assert!(validate_range(5, 0, 10, EscrowError::YieldBpsOutOfRange).is_ok());
         assert!(validate_range(0, 0, 10, EscrowError::YieldBpsOutOfRange).is_ok());
         assert!(validate_range(10, 0, 10, EscrowError::YieldBpsOutOfRange).is_ok());
-        assert!(validate_range(-1, 0, 10, EscrowError::YieldBpsOutOfRange).is_err());
-        assert!(validate_range(11, 0, 10, EscrowError::YieldBpsOutOfRange).is_err());
+        assert_eq!(
+            validate_range(-1, 0, 10, EscrowError::YieldBpsOutOfRange),
+            Err(EscrowError::YieldBpsOutOfRange)
+        );
+        assert_eq!(
+            validate_range(11, 0, 10, EscrowError::YieldBpsOutOfRange),
+            Err(EscrowError::YieldBpsOutOfRange)
+        );
     }
 }

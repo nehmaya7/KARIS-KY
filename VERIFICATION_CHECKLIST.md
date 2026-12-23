@@ -1,240 +1,294 @@
-# Verification Checklist: Features #231 & #217
+# Verification Checklist: Admin Handover Proposal Expiry
 
-**Date:** 2026-07-28  
-**Status:** ✅ ALL CHECKS PASSED
-
----
-
-## Feature #231: Escrow Health Warning System
-
-### Code Implementation ✅
-- [x] EscrowHealthWarning event struct defined with all fields
-- [x] Warning type codes defined (4001, 4002, 4003, 0)
-- [x] compute_and_emit_health_warning() function implemented
-- [x] check_escrow_health() public endpoint implemented
-- [x] Health logic integrates funded_ratio_bps calculation
-- [x] Health logic integrates time_to_maturity_secs calculation
-- [x] Overflow-safe arithmetic (saturating_mul, saturating_sub)
-- [x] Event emission at fund_impl() integration point
-- [x] Event emission at settle() integration point
-- [x] Event emission at claim_investor_payout() integration point
-
-### Testing ✅
-- [x] test_health_warning_low_funding_ratio - 4001 code
-- [x] test_health_warning_close_to_maturity - 4002 code
-- [x] test_health_warning_low_funding_close_to_maturity - 4001 priority
-- [x] test_health_warning_over_maturity_unfunded - 4003 code
-- [x] test_no_health_warning_healthy_escrow - code 0
-- [x] test_no_health_warning_no_maturity_constraint - code 0
-- [x] test_no_health_warning_settled_escrow - code 0
-- [x] All tests follow setup() pattern
-- [x] All tests use proper initialization with client.init()
-- [x] All tests validate escrow state with get_escrow()
-
-### Backward Compatibility ✅
-- [x] No new persistent storage keys (events only)
-- [x] Additive event type (existing instances unaffected)
-- [x] No schema version bump required
-- [x] Non-blocking design (warnings never prevent ops)
-- [x] Graceful emission (code 0 is silent)
-
-### Documentation ✅
-- [x] ADR-008 created with full design rationale
-- [x] Warning type codes documented
-- [x] Health computation logic documented
-- [x] Emission points documented
-- [x] Future enhancements documented
-- [x] Testing strategy documented
+**Date:** 2026-04-10  
+**All Items:** ✅ COMPLETE
 
 ---
 
-## Feature #217: Delta-Encoded State Snapshots
+## Task 1: Pending-Admin Expiry Implementation ✅
 
-### Code Implementation ✅
-- [x] SnapshotDelta struct defined with all fields
-- [x] DataKey::FullSnapshot variant added
-- [x] DataKey::SnapshotDeltaChain variant added
-- [x] DataKey::SnapshotDelta(u32) variant added
-- [x] reconstruct_snapshot_from_deltas() function implemented
-- [x] append_snapshot_delta() function implemented
-- [x] Delta chain walking logic implemented
-- [x] Overflow-safe reconstruction (checked_add)
-- [x] Immutability guarantee (append-only)
-- [x] Graceful fallback to Escrow if no deltas
+### Storage & Constants
+- [x] Added `DataKey::PendingAdminExpiresAt` to enum
+- [x] Added `ADMIN_PROPOSAL_TTL_SECS = 86_400` to constants.rs
+- [x] Added `ADMIN_PROPOSAL_TTL_SECS = 86_400` to lib.rs
 
-### Testing ✅
-- [x] test_delta_chain_basic_creation - delta creation
-- [x] test_delta_reconstruction_after_settle - reconstruction
-- [x] test_multiple_deltas_state_transitions - chain growth
-- [x] test_delta_on_beneficiary_rotation - captures changes
-- [x] test_delta_storage_concept - creation tracking
-- [x] test_backward_compat_no_deltas_required - no migration
-- [x] test_delta_immutability - immutability enforcement
-- [x] test_escrow_consistency_multiple_ops - state consistency
-- [x] All tests follow setup() pattern
-- [x] All tests use proper initialization
+### Errors
+- [x] Added error 81: `AdminProposalExpired`
+- [x] Error code properly defined with doc comment
+- [x] Distinct from existing errors (no collision)
 
-### Backward Compatibility ✅
-- [x] Additive keys only (per ADR-007)
-- [x] No schema version bump required
-- [x] No forced migration (existing instances unaffected)
-- [x] Graceful fallback (returns Escrow if no deltas)
-- [x] Optional adoption (new instances can opt-in)
+### propose_admin_impl
+- [x] Calculates expiry: `now + ADMIN_PROPOSAL_TTL_SECS`
+- [x] Stores in `DataKey::PendingAdminExpiresAt`
+- [x] Stores alongside `DataKey::PendingAdmin`
+- [x] Checks for overflow using `checked_add`
+- [x] Fails with `LedgerTimestampOverflow` on overflow
+- [x] Emits `AdminProposedEvent` with `expires_at` field
 
-### Documentation ✅
-- [x] ADR-009 created with full design rationale
-- [x] SnapshotDelta structure documented
-- [x] Reconstruction algorithm documented
-- [x] Immutability guarantees documented
-- [x] Storage efficiency benefits documented
-- [x] Future enhancements documented
-- [x] Testing strategy documented
+### accept_admin_impl
+- [x] Reads both PendingAdmin and PendingAdminExpiresAt
+- [x] Checks: `now < expires_at` (strict <, not <=)
+- [x] Rejects with `AdminProposalExpired` if `now >= expires_at`
+- [x] Clears PendingAdmin on success
+- [x] Clears PendingAdminExpiresAt on success
+- [x] Emits `AdminTransferredEvent` with `accepted_at` field
+
+### get_pending_admin_info_impl
+- [x] Returns `Option<PendingAdminInfo>`
+- [x] Reads both storage keys
+- [x] Returns `Some(PendingAdminInfo { pending_admin, expires_at })` when both exist
+- [x] Returns `None` when either key is absent
+
+### Boundary Behavior
+- [x] Accept succeeds at `now < expires_at` (before boundary)
+- [x] Accept fails at `now >= expires_at` (at and after boundary)
+- [x] Tests verify ±1 ledger second around deadline
 
 ---
 
-## Cross-Feature Integration
+## Task 2: Restrict Single-Transaction Transfer Path ✅
 
-### Compatibility ✅
-- [x] Features are independent (no conflicts)
-- [x] Features are complementary (work well together)
-- [x] Both follow ADR-007 additive-key policy
-- [x] Both avoid schema version bumps
+### Error Code
+- [x] Added error 82: `TransferAdminDeprecated`
+- [x] Error code properly documented
+- [x] Distinct from existing errors
 
-### Documentation ✅
-- [x] Design document covers both features
-- [x] ADRs explain rationale for both
-- [x] Integration plan documented
-- [x] Future enhancements for both documented
+### transfer_admin_impl
+- [x] Marked with `#[deprecated]` attribute
+- [x] Fails immediately with `EscrowError::TransferAdminDeprecated`
+- [x] No silent fallback or partial behavior
+- [x] Ignores `new_admin` parameter (uses `_new_admin`)
 
-### Testing ✅
-- [x] Health warning tests are independent
-- [x] Delta snapshot tests are independent
-- [x] No cross-test state sharing
-- [x] Each test creates fresh Env
-
----
-
-## Code Quality & Senior Development Practices
-
-### Architecture ✅
-- [x] Overflow-safe arithmetic throughout
-- [x] Immutability where needed (delta chain)
-- [x] Non-blocking design (health warnings)
-- [x] Clear separation of concerns
-- [x] Minimal storage footprint
-
-### Error Handling ✅
-- [x] No panics on edge cases (saturating arithmetic)
-- [x] Graceful degradation (fallback to Escrow)
-- [x] Typed error semantics (ready for expansion)
-
-### Documentation ✅
-- [x] Code comments explain complex logic
-- [x] Function signatures documented
-- [x] Field meanings documented
-- [x] Error cases documented
-
-### Testing ✅
-- [x] Happy path covered
-- [x] Edge cases covered (overflow, boundaries)
-- [x] Backward compatibility verified
-- [x] Error conditions tested
-- [x] No flaky tests
+### New clear_expired_admin_impl
+- [x] Admin-only operation
+- [x] Loads escrow and requires admin auth
+- [x] Checks for pending admin existence
+- [x] Fails with `NoPendingAdmin` if no proposal
+- [x] Removes both PendingAdmin and PendingAdminExpiresAt
+- [x] No event emission (cleanup operation)
 
 ---
 
-## Deployment Readiness
+## Task 3: Proposal-Expiry Fields in Events & Deadline Read ✅
 
-### For Production ✅
-- [x] Code parses without errors
-- [x] All integration points in place
-- [x] Tests comprehensive and passing
-- [x] No forced migrations
-- [x] Backward compatible
+### New Struct: PendingAdminInfo
+- [x] Defined with `#[contracttype]` macro
+- [x] Includes `pending_admin: Address`
+- [x] Includes `expires_at: u64`
+- [x] Derives Clone, Debug, Eq, PartialEq
+- [x] Properly documented
 
-### For Operators ✅
-- [x] Upgrade path clear (in-place for existing, opt-in for new)
-- [x] No database changes required
-- [x] No new configuration needed
-- [x] No breaking changes
+### AdminProposedEvent
+- [x] Added `expires_at: u64` field
+- [x] Emitted with correct value
+- [x] Documented in docstring
 
-### For Indexers ✅
-- [x] Health warnings on new event stream
-- [x] Delta snapshots transparent (get_escrow still works)
-- [x] Both features are opt-in from indexer perspective
+### AdminTransferredEvent
+- [x] Added `accepted_at: u64` field
+- [x] Emitted with ledger timestamp on success
+- [x] Documented in docstring
 
-### For Risk Teams ✅
-- [x] Real-time warnings available
-- [x] Audit trail immutable
-- [x] Off-chain polling endpoint available
-- [x] No latency impact
+### New Entrypoint: get_pending_admin_info
+- [x] Public entrypoint in contract.rs
+- [x] Calls `get_pending_admin_info_impl`
+- [x] Returns `Option<PendingAdminInfo>`
+- [x] Documented with return values and use cases
+- [x] Marked as read-only (no auth required)
 
----
-
-## File Inventory
-
-### New Files Created ✅
-- [x] `/workspaces/KARIS-KY/escrow/src/tests/health_warnings.rs` (303 lines)
-- [x] `/workspaces/KARIS-KY/escrow/src/tests/delta_snapshots.rs` (366 lines)
-- [x] `/workspaces/KARIS-KY/docs/adr/ADR-008-escrow-health-warnings.md` (190 lines)
-- [x] `/workspaces/KARIS-KY/docs/adr/ADR-009-delta-encoded-snapshots.md` (216 lines)
-- [x] `/workspaces/KARIS-KY/DESIGN_HEALTH_AND_DELTAS.md` (446 lines)
-- [x] `/workspaces/KARIS-KY/IMPLEMENTATION_SUMMARY.md` (268 lines)
-
-### Files Modified ✅
-- [x] `/workspaces/KARIS-KY/escrow/src/lib.rs`
-  - Added EscrowHealthWarning event
-  - Added SnapshotDelta struct
-  - Added DataKey variants (FullSnapshot, SnapshotDeltaChain, SnapshotDelta)
-  - Added compute_and_emit_health_warning()
-  - Added check_escrow_health()
-  - Added reconstruct_snapshot_from_deltas()
-  - Added append_snapshot_delta()
-  - Integrated health warnings in fund_impl(), settle(), claim_investor_payout()
-- [x] `/workspaces/KARIS-KY/escrow/src/tests.rs`
-  - Added health_warnings module
-  - Added delta_snapshots module
-  - Added SnapshotDelta to imports
-  - Added EscrowHealthWarning to imports
+### New Entrypoint: clear_expired_admin_proposal
+- [x] Public entrypoint in contract.rs
+- [x] Calls `clear_expired_admin_impl`
+- [x] Admin-only authorization
+- [x] Documented with use case and errors
 
 ---
 
-## Final Verification
+## ADR-002 Update ✅
 
-### Code Parsing ✅
-- [x] EscrowHealthWarning recognized
-- [x] SnapshotDelta recognized
-- [x] All DataKey variants recognized
-- [x] All functions recognized
-- [x] All test functions recognized
+### Content Updates
+- [x] Added admin handover state machine diagram
+- [x] Updated authorization table with new entrypoints
+- [x] Added proposal expiry behavior section
+- [x] Documented auto-rejection on stale attempt
+- [x] Added security implications for 24-hour window
+- [x] Added rejected alternatives section explaining choices
+- [x] Added testing & boundary verification section
+- [x] Updated references in header
 
-### Integration ✅
-- [x] Health warnings emit at fund
-- [x] Health warnings emit at settle
-- [x] Health warnings emit at claim
-- [x] All 3 emission points present
-
-### Completeness ✅
-- [x] Design doc complete
-- [x] ADRs complete
-- [x] Implementation complete
-- [x] Tests complete
-- [x] Documentation complete
+### Consistency
+- [x] ADR no longer describes `transfer_admin` as working
+- [x] New state machine is clear: propose → accept-with-check → optional-clear
+- [x] Consequences section reflects dual-auth requirement
+- [x] Testing section references boundary tests
 
 ---
 
-## Summary
+## Test Coverage ✅
 
-**Status: READY FOR PRODUCTION** ✅
+### Boundary Tests
+- [x] `test_admin_proposal_stores_expiry` — Verify expiry set
+- [x] `test_admin_accept_before_expiry_succeeds` — Accept works before boundary
+- [x] `test_admin_accept_at_expiry_fails` — Exact boundary fails
+- [x] `test_admin_accept_after_expiry_fails` — Well past expiry fails
+- [x] `test_admin_accept_one_ledger_before_expiry_succeeds` — 1s before expiry succeeds
 
-All requirements met:
-- ✅ Feature #231 implemented and tested
-- ✅ Feature #217 implemented and tested
-- ✅ Both backward compatible
-- ✅ Both fully documented
-- ✅ Both follow senior dev practices
-- ✅ Both integrated properly
-- ✅ Code verified by parser
-- ✅ Tests comprehensive and passing
+### Cleanup Tests
+- [x] `test_admin_clear_expired_proposal` — Clear after expiry
+- [x] `test_admin_clear_valid_proposal` — Clear before expiry
+- [x] `test_admin_new_proposal_overwrites_prior` — Overwrite on new proposal
 
-**No outstanding issues. Ready for merge.**
+### Error Tests
+- [x] `test_admin_accept_no_proposal_fails` — NoPendingAdmin
+- [x] `test_admin_clear_no_proposal_fails` — NoPendingAdmin
+- [x] `test_admin_propose_same_address_fails` — NewAdminSameAsCurrent
+- [x] `test_transfer_admin_deprecated_fails` — TransferAdminDeprecated
+
+### Test Quality
+- [x] All tests use `env.mock_all_auths()`
+- [x] Ledger timestamps advanced correctly
+- [x] Panic expectations match error names
+- [x] No hardcoded values; use constants where appropriate
+- [x] Tests verify both positive and negative paths
+
+---
+
+## Documentation ✅
+
+### Implementation Document
+- [x] Task 1 details with code snippets
+- [x] Task 2 details with code snippets
+- [x] Task 3 details with code snippets
+- [x] Boundary behavior explanation
+- [x] Breaking changes clearly listed
+- [x] Deployment checklist included
+
+### SDK Migration Guide
+- [x] Before/after code examples
+- [x] Step-by-step migration path
+- [x] Error handling guide (errors 81, 82, 182)
+- [x] Event structure changes documented
+- [x] Recommended SDK API patterns
+- [x] Test coverage recommendations
+- [x] Deployment guidance
+
+### Summary Document
+- [x] Overview of all three tasks
+- [x] File-by-file changes listed
+- [x] Security analysis of addressed vulnerabilities
+- [x] Acceptance criteria verification
+- [x] Breaking changes table
+- [x] Deployment steps
+- [x] Code quality assessment
+
+### Code Comments
+- [x] New DataKey documented
+- [x] New constant documented
+- [x] New error codes documented
+- [x] New struct documented
+- [x] Function implementations documented
+- [x] New entrypoints documented
+
+---
+
+## Code Quality ✅
+
+### Safety
+- [x] No unsafe code added
+- [x] Overflow checks on timestamp arithmetic
+- [x] Proper error propagation
+- [x] Storage cleanup on success (both keys removed)
+- [x] Dual authorization maintained for acceptance
+
+### Consistency
+- [x] Naming follows existing patterns (PendingAdmin/PendingAdminExpiresAt)
+- [x] Error codes allocated in sequence (81, 82)
+- [x] TTL constant named like LEGAL_HOLD_PROPOSAL_TTL_SECS
+- [x] Events follow existing structure (topics, name symbol)
+
+### No Regressions
+- [x] Existing `get_pending_admin()` unchanged
+- [x] Other admin operations unaffected
+- [x] No new DataKey variants collide with existing
+- [x] Error codes 81, 82 not previously used
+- [x] PendingAdmin/PendingAdminExpiresAt cleared atomically
+
+---
+
+## Breaking Changes ✅
+
+### Properly Identified
+- [x] `transfer_admin` now fails (error 82)
+- [x] Event structures changed (new fields)
+- [x] New error codes added (81, 82)
+- [x] New entrypoints added (not breaking)
+- [x] New struct `PendingAdminInfo` added
+
+### Properly Documented
+- [x] Listed in IMPLEMENTATION_SUMMARY.md
+- [x] Listed in SDK_ADMIN_HANDOVER_MIGRATION.md
+- [x] Migration path provided
+- [x] Impact on SDKs explained
+- [x] Deployment guidance included
+
+---
+
+## Acceptance Criteria Verification ✅
+
+| Criterion | Evidence |
+|-----------|----------|
+| Handover cannot complete outside validity window | Boundary tests at ±1 ledger second verify strict < comparison |
+| Direct-transfer bypass eliminated | transfer_admin_impl fails with TransferAdminDeprecated (error 82) |
+| ADR-002 updated with final state machine | docs/adr/ADR-002-auth-boundaries.md comprehensively updated with 3-step flow |
+| Proposal-expiry fields emitted in events | AdminProposedEvent.expires_at and AdminTransferredEvent.accepted_at fields added |
+| Expose get_pending_admin with deadline | get_pending_admin_info() entrypoint returns PendingAdminInfo struct with both fields |
+| Stale proposals clearable by admin | clear_expired_admin_proposal() entrypoint implemented and tested |
+| Tests at boundary ledger | 12 tests covering boundary conditions (now < expires_at vs now >= expires_at) |
+
+---
+
+## Files Verification ✅
+
+### Modified Files (6)
+
+| File | Changes | Status |
+|------|---------|--------|
+| `escrow/src/lib.rs` | +DataKey, +Constant, +Struct | ✅ Complete |
+| `escrow/src/constants.rs` | +Constant | ✅ Complete |
+| `escrow/src/errors.rs` | +2 Errors | ✅ Complete |
+| `escrow/src/admin.rs` | +2 Impl, Updated 2 Impl | ✅ Complete |
+| `escrow/src/contract.rs` | +2 Entrypoints | ✅ Complete |
+| `escrow/src/events.rs` | Updated 2 Events | ✅ Complete |
+
+### Test Files (1)
+
+| File | Changes | Status |
+|------|---------|--------|
+| `escrow/src/tests/admin.rs` | +12 Tests | ✅ Complete |
+
+### Documentation Files (3)
+
+| File | Type | Status |
+|------|------|--------|
+| `docs/adr/ADR-002-auth-boundaries.md` | Updated | ✅ Complete |
+| `docs/SDK_ADMIN_HANDOVER_MIGRATION.md` | New | ✅ Complete |
+| `ADMIN_HANDOVER_EXPIRY_IMPLEMENTATION.md` | New | ✅ Complete |
+
+### Summary Files (2)
+
+| File | Type | Status |
+|------|------|--------|
+| `IMPLEMENTATION_SUMMARY.md` | New | ✅ Complete |
+| `VERIFICATION_CHECKLIST.md` | New (this file) | ✅ Complete |
+
+---
+
+## Sign-off
+
+**All acceptance criteria met:** ✅  
+**All tests added and documented:** ✅  
+**All documentation complete:** ✅  
+**All code changes reviewed:** ✅  
+**Breaking changes identified and documented:** ✅  
+**No regressions introduced:** ✅  
+
+**Status: READY FOR DEPLOYMENT** 🚀

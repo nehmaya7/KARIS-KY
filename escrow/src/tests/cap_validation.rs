@@ -32,6 +32,7 @@ fn test_unique_funder_count_basic_functionality() {
         &None,
         &None,
         &None,
+        &None,
     );
 
     // Verify initial state
@@ -87,6 +88,7 @@ fn test_cap_enforcement_blocks_excess_investors() {
         &None,
         &None,
         &None,
+        &None,
     );
 
     // Add two investors — reaches the investor cap but NOT the funding target.
@@ -124,6 +126,7 @@ fn test_re_funding_same_address_doesnt_count_against_cap() {
         &None,
         &None,
         &Some(1u32),
+        &None,
         &None,
         &None,
         &None,
@@ -174,6 +177,7 @@ fn test_no_cap_allows_unlimited_investors() {
         &None,
         &None,
         &None,
+        &None,
     );
 
     assert_eq!(client.get_max_unique_investors_cap(), None);
@@ -216,6 +220,7 @@ fn test_max_per_investor_cap_blocks_excess_principal() {
         &None,
         &None,
         &None,
+        &None,
     );
 
     let inv1 = Address::generate(&env);
@@ -227,33 +232,36 @@ fn test_max_per_investor_cap_blocks_excess_principal() {
 }
 
 #[test]
-#[should_panic]
-fn test_init_zero_max_per_investor_panics() {
+fn test_init_max_per_investor_rejects_non_positive_values_with_typed_error() {
     let env = Env::default();
     env.mock_all_auths();
     let client = deploy(&env);
     let admin = Address::generate(&env);
     let sme = Address::generate(&env);
 
-    client.init(
-        &admin,
-        &String::from_str(&env, "CAP_TEST7"),
-        &sme,
-        &100_000_000_000i128,
-        &800i64,
-        &0u64,
-        &Address::generate(&env),
-        &None,
-        &Address::generate(&env),
-        &None,
-        &None,
-        &Some(2u32),
-        &Some(0i128),
-        &None,
-        &None,
-        &None,
-        &None,
-    );
+    for max_per_investor in [0i128, -1i128] {
+        let result = client.try_init(
+            &admin,
+            &String::from_str(&env, "CAP_TEST7"),
+            &sme,
+            &100_000_000_000i128,
+            &800i64,
+            &0u64,
+            &Address::generate(&env),
+            &None,
+            &Address::generate(&env),
+            &None,
+            &None,
+            &Some(2u32),
+            &Some(max_per_investor),
+            &None,
+            &None,
+            &None,
+            &None,
+            &None,
+        );
+        assert_contract_error(result, EscrowError::MaxPerInvestorNotPositive);
+    }
 }
 
 #[test]
@@ -278,6 +286,7 @@ fn test_min_contribution_floor_below_value_rejected() {
         &Address::generate(&env),
         &None,
         &Some(floor),
+        &None,
         &None,
         &None,
         &None,
@@ -311,6 +320,7 @@ fn test_min_contribution_floor_exact_value_accepted() {
         &Address::generate(&env),
         &None,
         &Some(floor),
+        &None,
         &None,
         &None,
         &None,
@@ -353,6 +363,7 @@ fn test_min_contribution_floor_follow_on_below_value_rejected() {
         &None,
         &None,
         &None,
+        &None,
     );
 
     client.fund(&investor, &floor);
@@ -383,6 +394,7 @@ fn test_per_investor_cap_exact_cumulative_value_accepted() {
         &None,
         &None,
         &Some(cap),
+        &None,
         &None,
         &None,
         &None,
@@ -424,6 +436,7 @@ fn test_per_investor_cap_one_over_rejected() {
         &None,
         &None,
         &None,
+        &None,
     );
 
     client.fund(&inv, &30_000_000_000i128);
@@ -451,6 +464,7 @@ fn test_unique_investor_cap_exact_value_accepted() {
         &None,
         &None,
         &Some(3u32),
+        &None,
         &None,
         &None,
         &None,
@@ -491,6 +505,7 @@ fn test_unique_investor_cap_new_funder_one_over_rejected() {
         &None,
         &None,
         &None,
+        &None,
     );
 
     client.fund(&Address::generate(&env), &10_000_000_000i128);
@@ -526,6 +541,7 @@ fn test_unique_investor_cap_existing_investor_follow_on_succeeds() {
         &None,
         &None,
         &None,
+        &None,
     );
 
     client.fund(&inv, &10_000_000_000i128);
@@ -535,33 +551,36 @@ fn test_unique_investor_cap_existing_investor_follow_on_succeeds() {
 }
 
 #[test]
-#[should_panic(expected = "MinContributionNotPositive")]
-fn test_init_min_contribution_not_positive_panics() {
+fn test_init_min_contribution_rejects_non_positive_values_with_typed_error() {
     let env = Env::default();
     env.mock_all_auths();
     let client = deploy(&env);
     let admin = Address::generate(&env);
     let sme = Address::generate(&env);
 
-    client.init(
-        &admin,
-        &String::from_str(&env, "CAP_BOUND_INIT1"),
-        &sme,
-        &100_000_000_000i128,
-        &800i64,
-        &0u64,
-        &Address::generate(&env),
-        &None,
-        &Address::generate(&env),
-        &None,
-        &Some(0i128),
-        &None,
-        &None,
-        &None,
-        &None,
-        &None,
-        &None,
-    );
+    for min_contribution in [0i128, -1i128] {
+        let result = client.try_init(
+            &admin,
+            &String::from_str(&env, "CAP_BOUND_INIT1"),
+            &sme,
+            &100_000_000_000i128,
+            &800i64,
+            &0u64,
+            &Address::generate(&env),
+            &None,
+            &Address::generate(&env),
+            &None,
+            &Some(min_contribution),
+            &None,
+            &None,
+            &None,
+            &None,
+            &None,
+            &None,
+            &None,
+        );
+        assert_contract_error(result, EscrowError::MinContributionNotPositive);
+    }
 }
 
 #[test]
@@ -585,6 +604,7 @@ fn test_init_min_contribution_exceeds_amount_panics() {
         &Address::generate(&env),
         &None,
         &Some(20_000_000_000i128),
+        &None,
         &None,
         &None,
         &None,
@@ -616,6 +636,7 @@ fn test_init_zero_max_unique_investors_panics() {
         &None,
         &None,
         &Some(0u32),
+        &None,
         &None,
         &None,
         &None,
@@ -653,6 +674,7 @@ fn test_cap_with_fund_with_commitment() {
         &Some(tiers),
         &None,
         &Some(2u32),
+        &None,
         &None,
         &None,
         &None,
@@ -705,6 +727,7 @@ fn test_lower_max_unique_investors_success() {
         &None,
         &None,
         &None,
+        &None,
     );
 
     let inv1 = Address::generate(&env);
@@ -745,6 +768,7 @@ fn test_lower_cap_blocks_new_investors_at_lowered_limit() {
         &None,
         &None,
         &None,
+        &None,
     );
 
     client.fund(&Address::generate(&env), &20_000_000_000i128);
@@ -775,6 +799,7 @@ fn test_lower_cap_existing_investors_may_refund() {
         &None,
         &None,
         &Some(3u32),
+        &None,
         &None,
         &None,
         &None,
@@ -820,6 +845,7 @@ fn test_lower_cap_rejects_raise() {
         &None,
         &None,
         &None,
+        &None,
     );
 
     client.lower_max_unique_investors(&4u32);
@@ -847,6 +873,7 @@ fn test_lower_cap_rejects_below_funder_count() {
         &None,
         &None,
         &Some(5u32),
+        &None,
         &None,
         &None,
         &None,
@@ -887,6 +914,7 @@ fn test_lower_cap_rejects_non_open_state() {
         &None,
         &None,
         &None,
+        &None,
     );
 
     client.fund(&Address::generate(&env), &100_000_000_000i128);
@@ -921,6 +949,7 @@ fn test_lower_cap_rejects_unlimited_escrow() {
         &None,
         &None,
         &None,
+        &None,
     );
 
     client.lower_max_unique_investors(&10u32);
@@ -947,6 +976,7 @@ fn test_lower_cap_requires_admin_auth() {
         &None,
         &None,
         &Some(5u32),
+        &None,
         &None,
         &None,
         &None,
@@ -988,6 +1018,7 @@ fn test_lower_cap_unauthorized_panics() {
         &None,
         &None,
         &None,
+        &None,
     );
 
     env.mock_auths(&[]);
@@ -1018,6 +1049,7 @@ fn test_lower_cap_emits_event() {
         &None,
         &None,
         &Some(5u32),
+        &None,
         &None,
         &None,
         &None,
@@ -1519,3 +1551,47 @@ fn test_investor_cap_status_after_cap_lowering() {
     assert_eq!(status.remaining, 0);
     assert_eq!(status.is_full, true);
 }
+
+#[test]
+fn test_unique_investors_cap_boundary_with_fund_with_commitment() {
+    let env = Env::default();
+    let (client, admin, sme) = setup(&env);
+
+    client.init(
+        &admin,
+        &String::from_str(&env, "CAP_COMMIT"),
+        &sme,
+        &100_000_000_000i128,
+        &800i64,
+        &1000u64,
+        &Address::generate(&env),
+        &None,
+        &Address::generate(&env),
+        &None,
+        &None,
+        &Some(2u32), // cap = 2 investors
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+    );
+
+    let inv1 = Address::generate(&env);
+    let inv2 = Address::generate(&env);
+    let inv3 = Address::generate(&env);
+
+    // First investor funds with commitment
+    client.fund_with_commitment(&inv1, &10_000_000_000i128, &100u64);
+    assert_eq!(client.get_unique_funder_count(), 1);
+
+    // Second investor funds with commitment (reaches cap)
+    client.fund_with_commitment(&inv2, &10_000_000_000i128, &200u64);
+    assert_eq!(client.get_unique_funder_count(), 2);
+
+    // Third investor attempts to fund with commitment (exceeds cap)
+    let res = client.try_fund_with_commitment(&inv3, &10_000_000_000i128, &100u64);
+    assert!(res.is_err());
+    assert_eq!(client.get_unique_funder_count(), 2);
+}
+

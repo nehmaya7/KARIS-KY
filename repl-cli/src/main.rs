@@ -642,6 +642,10 @@ Available commands:
   JSON output includes _meta.instance, _meta.contract, _meta.cached"
                 .to_string(),
         }
+        Err(message) => {
+            eprintln!("{message}");
+            std::process::exit(1);
+        }
     }
 }
 
@@ -677,15 +681,6 @@ async fn main() {
             instance_count
         );
     }
-    println!("Type 'help' for available commands, 'quit' to exit.\n");
-
-    let mut rl = match DefaultEditor::new() {
-        Ok(rl) => rl,
-        Err(err) => {
-            eprintln!("Failed to initialize REPL: {}", err);
-            std::process::exit(1);
-        }
-    };
 
     loop {
         let prompt = ctx.session.prompt(&ctx.network);
