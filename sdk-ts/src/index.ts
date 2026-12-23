@@ -24,6 +24,14 @@ export {
 } from "./pro-rata-payout";
 
 export {
+  validateCompatibilityReportFields,
+  analyzeCompatibilityReport,
+  formatCompatibilityCheckResult,
+  shouldProceedWithUpgrade,
+  type CompatibilityCheckResult,
+} from "./compatibility";
+
+export {
   EscrowStatus,
   ESCROW_STATUS_LABELS,
   EscrowErrorCode,
@@ -41,6 +49,7 @@ export {
   type SmeCollateralCommitment,
   type EscrowSummary,
   type InvestorCapStatus,
+  type UpgradeCompatibilityReport,
   type InvestorPosition,
   type InvestorFundingRecord,
   type EscrowSnapshot,

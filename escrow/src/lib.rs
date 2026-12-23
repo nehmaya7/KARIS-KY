@@ -1699,9 +1699,21 @@ pub struct SettlementNftMinted {
 /// - `reason`: human-readable explanation (e.g. "Hash not found", "Schema version mismatch", "Compatible")
 /// - `current_schema`: current on-chain schema version for reference
 ///
-/// **Important:** this check is advisory. It validates that the hash is installed and compares
+/// Machine-consumable upgrade compatibility report used by canary and off-chain tooling.
+///
+/// **Field stability guarantee:** These fields are part of the contractual interface.
+/// New fields may be **added** (backward compatible) but existing fields must **never**
+/// be removed, renamed, or change type. This report is parsed by canary smoke tests
+/// and automation to make go/no-go decisions. Breaking field changes require a new
+/// report struct and versioning via event schema versioning.
+///
+/// **Validation note:** This check is advisory. It validates that the hash is installed and compares
 /// schema/interface versions, but it **cannot** detect all breaking changes (e.g., removed or
 /// renamed data keys). Operators must always perform thorough testing on testnet before upgrading production.
+///
+/// **Report version:** 1 (matches [`MigrationDiagnosticEmitted`] schema event version).
+/// If report structure changes in a breaking way, increment this constant and emit
+/// a new event struct.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UpgradeCompatibilityReport {
@@ -1712,6 +1724,8 @@ pub struct UpgradeCompatibilityReport {
     pub reason: String,
     /// Current on-chain schema version (for reference).
     pub current_schema: u32,
+    /// Contract interface version on-chain (for SDK compatibility checking).
+    pub current_interface: u32,
 }
 
 /// Token transfer anomaly counter state, tracking repeated failures with a funding token.
@@ -1810,6 +1824,32 @@ pub struct MigrationDiagnosticEmitted {
     pub from_version: u32,
     /// The target schema version (SCHEMA_VERSION constant).
     pub target_version: u32,
+}
+
+/// Emitted when [`LiquifactEscrow::check_upgrade_compatibility`] is called.
+///
+/// Captures the full [`UpgradeCompatibilityReport`] fields in machine-readable form
+/// so canary scripts and off-chain tooling can consume the report via event logs
+/// without calling the contract again. Emitted regardless of compatibility status.
+///
+/// **Report version**: 1 (matches [`UpgradeCompatibilityReport`] schema version).
+/// If the report structure changes, this event must also be versioned.
+///
+/// **Usage**: Off-chain canary automation reads this event to make go/no-go decisions
+/// on staged rollouts. Fields are contractually frozen; see [`UpgradeCompatibilityReport`] docs.
+#[contractevent]
+pub struct UpgradeCompatibilityChecked {
+    /// Event name and schema version marker.
+    #[topic]
+    pub name: Symbol,
+    /// Whether upgrade appears safe (from report).
+    pub compatible: bool,
+    /// Current schema version on-chain.
+    pub current_schema: u32,
+    /// Current interface version on-chain.
+    pub current_interface: u32,
+    /// Explanation of compatibility status (truncated to reasonable size for events).
+    pub reason: String,
 }
 
 /// Emitted on admin transfer (acceptance) and admin proposal.

@@ -2,18 +2,24 @@
 #
 # canary-smoke-test.sh
 #
-# Read-only liveness and correctness smoke test for a deployed canary
-# contract. Calls three read-only endpoints and asserts expected values:
+# Read-only liveness, correctness, and upgrade compatibility smoke test for a deployed canary
+# contract. Calls read-only endpoints and asserts expected values:
 #
 #   - get_version        -> returns a non-empty version string
 #   - get_escrow_health  -> returns a healthy status
 #   - get_escrow         -> returns a well-formed escrow record for a known id
+#   - check_upgrade_compatibility -> parses typed report and validates compatibility fields
 #
 # The script is idempotent: it only performs read-only calls and can be run
 # any number of times against the same contract without side effects.
 #
 # Usage:
-#   scripts/canary-smoke-test.sh <CONTRACT_ID> [ESCROW_ID]
+#   scripts/canary-smoke-test.sh <CONTRACT_ID> [ESCROW_ID] [NEW_WASM_HASH]
+#
+# Arguments:
+#   CONTRACT_ID       Stellar contract ID to test
+#   ESCROW_ID         Optional escrow ID for get_escrow (default: "0")
+#   NEW_WASM_HASH     Optional new WASM hash for check_upgrade_compatibility test
 #
 # Environment:
 #   SOROBAN_RPC_URL   RPC endpoint to query (default: testnet)
@@ -29,6 +35,7 @@ set -euo pipefail
 
 CONTRACT_ID="${1:-}"
 ESCROW_ID="${2:-0}"
+NEW_WASM_HASH="${3:-0000000000000000000000000000000000000000000000000000000000000000}"
 
 SOROBAN_RPC_URL="${SOROBAN_RPC_URL:-https://soroban-testnet.stellar.org}"
 SOROBAN_NETWORK="${SOROBAN_NETWORK:-testnet}"
@@ -42,7 +49,7 @@ case "${CANARY_SKIP:-}" in
 esac
 
 if [ -z "${CONTRACT_ID}" ]; then
-  echo "usage: $0 <CONTRACT_ID> [ESCROW_ID]" >&2
+  echo "usage: $0 <CONTRACT_ID> [ESCROW_ID] [NEW_WASM_HASH]" >&2
   exit 2
 fi
 
@@ -102,12 +109,56 @@ check_get_escrow() {
   [ -n "${out}" ] && [ "${out}" != "null" ] && [ "${out}" != '""' ]
 }
 
+# --- check_upgrade_compatibility -----------------------------------------
+# Parse the typed UpgradeCompatibilityReport from the contract and validate fields.
+check_upgrade_compatibility_report() {
+  local out
+  out="$(invoke_read check_upgrade_compatibility --new_wasm_hash "${NEW_WASM_HASH}" 2>/dev/null || true)"
+
+  if [ -z "${out}" ] || [ "${out}" = "null" ] || [ "${out}" = '""' ]; then
+    echo "    report output is empty or null" >&2
+    return 1
+  fi
+
+  # Field 1: compatible (boolean)
+  # Expect true or false (lowercase JSON).
+  if ! echo "${out}" | grep -qE '"compatible":\s*(true|false)'; then
+    echo "    report missing or invalid 'compatible' field: ${out}" >&2
+    return 1
+  fi
+
+  # Field 2: reason (string)
+  # Expect a non-empty string.
+  if ! echo "${out}" | grep -qE '"reason":\s*".+"'; then
+    echo "    report missing or empty 'reason' field: ${out}" >&2
+    return 1
+  fi
+
+  # Field 3: current_schema (u32)
+  # Expect a numeric value.
+  if ! echo "${out}" | grep -qE '"current_schema":\s*[0-9]+'; then
+    echo "    report missing or invalid 'current_schema' field: ${out}" >&2
+    return 1
+  fi
+
+  # Field 4: current_interface (u32)
+  # Expect a numeric value (new field, critical for compatibility checking).
+  if ! echo "${out}" | grep -qE '"current_interface":\s*[0-9]+'; then
+    echo "    report missing or invalid 'current_interface' field (new required field): ${out}" >&2
+    return 1
+  fi
+
+  # Fail closed: if any critical field is missing, canary deployment should be blocked.
+  return 0
+}
+
 echo "canary-smoke-test: contract=${CONTRACT_ID} escrow_id=${ESCROW_ID}"
 echo "canary-smoke-test: rpc=${SOROBAN_RPC_URL} network=${SOROBAN_NETWORK}"
 
 check "get_version" check_get_version
 check "get_escrow_health" check_get_escrow_health
 check "get_escrow" check_get_escrow
+check "check_upgrade_compatibility report (typed fields)" check_upgrade_compatibility_report
 
 if [ "${failures}" -ne 0 ]; then
   echo "canary-smoke-test: ${failures} check(s) failed." >&2
