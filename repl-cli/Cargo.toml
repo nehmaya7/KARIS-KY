@@ -1,0 +1,12 @@
+[workspace]
+
+[package]
+name = "repl-cli"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde_json = "1.0"
+
+[dev-dependencies]
+tokio = { version = "1.0", features = ["full"] }

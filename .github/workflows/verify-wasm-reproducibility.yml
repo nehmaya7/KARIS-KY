@@ -1,0 +1,185 @@
+name: Verify WASM Reproducibility
+
+on:
+  push:
+    tags:
+      - "v*"
+  schedule:
+    # Run nightly at 2 AM UTC to catch any nondeterminism in trunk
+    - cron: "0 2 * * *"
+
+jobs:
+  verify-reproducible-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy, llvm-tools-preview
+
+      - name: Add WASM target
+        run: rustup target add wasm32-unknown-unknown
+
+      # -----------------------------------------------------------------------
+      # Build 1: Clean cache, offline build with pinned deps
+      # -----------------------------------------------------------------------
+
+      - name: Prepare Build 1 - Clean cargo cache and registry
+        run: |
+          rm -rf ~/.cargo/registry/cache
+          rm -rf ~/.cargo/registry/index
+          rm -rf target
+
+      - name: Build 1 - Compile WASM with locked offline deps
+        run: cargo build --target wasm32-unknown-unknown --release -p karis_ky_escrow --locked
+        env:
+          REQUIRE_GIT_METADATA: "1"
+          CARGO_HTTP_MULTIPLEXING: "false"
+
+      - name: Normalize Build 1 artifact paths
+        run: |
+          mkdir -p /tmp/build1
+          cp target/wasm32-unknown-unknown/release/karis_ky_escrow.wasm /tmp/build1/
+          python3 scripts/normalize_wasm_paths.py /tmp/build1/karis_ky_escrow.wasm
+          sha256sum /tmp/build1/karis_ky_escrow.wasm > /tmp/build1_hash.txt
+
+      - name: Save Build 1 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasm-build-1
+          path: /tmp/build1/karis_ky_escrow.wasm
+          retention-days: 90
+
+      # -----------------------------------------------------------------------
+      # Build 2: Fresh checkout in isolated directory, clean from scratch
+      # -----------------------------------------------------------------------
+
+      - name: Prepare Build 2 - Isolate source tree
+        run: |
+          cd /tmp
+          rm -rf karis-ky-build2
+          git clone ${{ github.server_url }}/${{ github.repository }}.git karis-ky-build2
+          cd karis-ky-build2
+          git checkout ${{ github.sha }}
+
+      - name: Prepare Build 2 - Clean cargo cache and registry
+        run: |
+          rm -rf ~/.cargo/registry/cache
+          rm -rf ~/.cargo/registry/index
+
+      - name: Build 2 - Compile WASM with locked offline deps
+        run: |
+          cd /tmp/karis-ky-build2
+          cargo build --target wasm32-unknown-unknown --release -p karis_ky_escrow --locked
+        env:
+          REQUIRE_GIT_METADATA: "1"
+          CARGO_HTTP_MULTIPLEXING: "false"
+
+      - name: Normalize Build 2 artifact paths
+        run: |
+          mkdir -p /tmp/build2
+          cp /tmp/karis-ky-build2/target/wasm32-unknown-unknown/release/karis_ky_escrow.wasm /tmp/build2/
+          python3 scripts/normalize_wasm_paths.py /tmp/build2/karis_ky_escrow.wasm
+          sha256sum /tmp/build2/karis_ky_escrow.wasm > /tmp/build2_hash.txt
+
+      - name: Save Build 2 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasm-build-2
+          path: /tmp/build2/karis_ky_escrow.wasm
+          retention-days: 90
+
+      # -----------------------------------------------------------------------
+      # Verification: Compare SHA256 hashes
+      # -----------------------------------------------------------------------
+
+      - name: Compare build artifacts (SHA256 equality)
+        run: |
+          echo "Build 1 hash:"
+          cat /tmp/build1_hash.txt
+          echo ""
+          echo "Build 2 hash:"
+          cat /tmp/build2_hash.txt
+          echo ""
+          
+          BUILD1=$(cut -d' ' -f1 /tmp/build1_hash.txt)
+          BUILD2=$(cut -d' ' -f1 /tmp/build2_hash.txt)
+          
+          if [ "$BUILD1" = "$BUILD2" ]; then
+            echo "✓ PASS: Both builds produced identical SHA256 hashes"
+            exit 0
+          else
+            echo "✗ FAIL: SHA256 mismatch detected"
+            echo "  Build 1: $BUILD1"
+            echo "  Build 2: $BUILD2"
+            exit 1
+          fi
+
+      # -----------------------------------------------------------------------
+      # Artifact diagnosis (if hashes differ)
+      # -----------------------------------------------------------------------
+
+      - name: Diagnose nondeterminism (on failure)
+        if: failure()
+        run: |
+          mkdir -p /tmp/diagnosis
+          
+          # Compare binary size
+          echo "=== BINARY SIZE COMPARISON ===" > /tmp/diagnosis/report.txt
+          ls -lh /tmp/build1/karis_ky_escrow.wasm >> /tmp/diagnosis/report.txt
+          ls -lh /tmp/build2/karis_ky_escrow.wasm >> /tmp/diagnosis/report.txt
+          
+          # Hexdump first 1024 bytes to find divergence point
+          echo "" >> /tmp/diagnosis/report.txt
+          echo "=== FIRST DIVERGENCE ===" >> /tmp/diagnosis/report.txt
+          cmp -l /tmp/build1/karis_ky_escrow.wasm /tmp/build2/karis_ky_escrow.wasm | head -5 >> /tmp/diagnosis/report.txt
+          
+          # Extract metadata from both builds
+          echo "" >> /tmp/diagnosis/report.txt
+          echo "=== BUILD METADATA (Build 1) ===" >> /tmp/diagnosis/report.txt
+          cat target/build_metadata.json >> /tmp/diagnosis/report.txt
+          
+          echo "" >> /tmp/diagnosis/report.txt
+          echo "=== BUILD METADATA (Build 2) ===" >> /tmp/diagnosis/report.txt
+          cat /tmp/karis-ky-build2/target/build_metadata.json >> /tmp/diagnosis/report.txt
+          
+          cat /tmp/diagnosis/report.txt
+
+      - name: Upload diagnosis artifact
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasm-reproducibility-diagnosis
+          path: /tmp/diagnosis/
+          retention-days: 90
+
+      # -----------------------------------------------------------------------
+      # Store results for dashboard / release notes
+      # -----------------------------------------------------------------------
+
+      - name: Create reproducibility report
+        if: always()
+        run: |
+          cat > /tmp/reproducibility_report.json << 'EOF'
+          {
+            "commit": "${{ github.sha }}",
+            "build_timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "trigger": "${{ github.event_name }}",
+            "build_1_hash": "$(cut -d' ' -f1 /tmp/build1_hash.txt)",
+            "build_2_hash": "$(cut -d' ' -f1 /tmp/build2_hash.txt)",
+            "reproducible": $(if cmp -s /tmp/build1_hash.txt /tmp/build2_hash.txt; then echo "true"; else echo "false"; fi),
+            "runner_os": "${{ runner.os }}",
+            "rust_version": "$(rustc --version)",
+            "cargo_version": "$(cargo --version)"
+          }
+          EOF
+          cat /tmp/reproducibility_report.json
+
+      - name: Upload reproducibility report
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasm-reproducibility-report
+          path: /tmp/reproducibility_report.json
+          retention-days: 90

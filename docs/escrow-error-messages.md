@@ -4,6 +4,8 @@ karis-ky escrow emits typed Soroban contract errors through [`EscrowError`](../e
 Client SDKs **must branch on the numeric `ContractError(code)` value**, not on panic strings or
 diagnostic text.
 
+**TypeScript SDK Users:** See [`sdk-ts/docs/error-handling.md`](../sdk-ts/docs/error-handling.md) for SDK-specific error handling patterns, try/catch examples, and integration guidance.
+
 ## Stability Policy
 
 Error codes are **append-only**. Once a code is assigned:
@@ -28,22 +30,24 @@ Codes are grouped by domain so SDKs can map coarse categories without parsing va
 | Init / pricing | 1–13 | Initialization, invoice id, yield tiers, optional caps | 1, 13 |
 | Uninitialized metadata | 20–22 | Escrow or required addresses not configured | 20, 22 |
 | Dust sweep + SEP-41 safety | 30–42 | Terminal dust sweep and token transfer invariants | 30, 42 |
-| Attestation | 50–51 | Primary hash binding and append-only digest log | 50, 51 |
+| Attestation | 50–53 | Primary hash binding and append-only digest log | 50, 53 |
 | SME collateral | 60–62 | Off-chain collateral metadata record | 60, 62 |
 | Admin validation | 70–80 | Allowlist batch, funding target, investor cap, maturity, admin handover | 70, 80 |
 | Schema migration | 90–92 | `migrate` version checks | 90, 92 |
 | Funding | 100–111 | Investor deposits, batch funding, and contribution limits | 100, 111 |
-| Funding batch | 82–83 | [`fund_batch`] entry count bounds | 82, 83 |
+| Funding batch | 82–83 | [`batch_fund`] entry count bounds | 82, 83 |
 | Settlement / payout | 120–129 | Settle, withdraw, investor claims, payout math | 120, 129 |
-| Cancel / refund | 140–143 | Cancel funding and investor refunds | 140, 143 |
-| Legal-hold clear (two-phase) | 150–152 | Delayed compliance-hold lift workflow | 150, 152 |
+| Cancel / refund | 140–144 | Cancel funding and investor refunds | 140, 144 |
+| Legal-hold operations | 150–154 | Delayed compliance-hold lift workflow, terminal state guard | 150, 154 |
 | Beneficiary rotation | 160–162 | Governed SME address rotation | 160, 162 |
 | Admin handover / funding deadline | 163–164 | `accept_admin` and post-deadline funding | 163, 164 |
 | Runtime limits / custody balance | 165–167 | Investor pagination bounds and contract balance floor at withdrawal | 165, 167 |
 
 See also [`docs/escrow-legal-hold.md`](escrow-legal-hold.md),
-[`docs/ESCROW_BENEFICIARY_ROTATION.md`](ESCROW_BENEFICIARY_ROTATION.md), and
-[`docs/adr/ADR-006-dust-sweep-and-token-safety.md`](adr/ADR-006-dust-sweep-and-token-safety.md).
+[`docs/ESCROW_BENEFICIARY_ROTATION.md`](ESCROW_BENEFICIARY_ROTATION.md),
+[`docs/escrow-state-snapshots.md`](escrow-state-snapshots.md),
+[`docs/adr/ADR-006-dust-sweep-and-token-safety.md`](adr/ADR-006-dust-sweep-and-token-safety.md), and
+[`docs/adr/ADR-008-state-snapshots.md`](adr/ADR-008-state-snapshots.md).
 
 ## Canonical Reference Table
 
@@ -161,12 +165,15 @@ Recommended SDK category mappings:
 | 70–80, 82–83 | Administrative validation or batch-funding bounds failure |
 | 90–92 | Migration failure |
 | 100–111 | Funding failure |
-| 163 | Admin handover not pending |
-| 164 | Funding deadline expired |
+| 162–164 | Yield slippage or funding deadline failure |
+| 165–172 | Dispute pause or timestamp overflow failure |
+| 173–180 | KYC, admin role, or multisig policy failure |
+| 181–185 | Admin handover, contract balance, or reinvestment amount failure |
 | 120–129 | Settlement, withdrawal, or investor payout failure |
-| 140–143 | Cancellation or refund failure |
+| 140–144 | Cancellation or refund failure |
+| 214–224 | Archival, clone, reinvestment, or settlement amount failure |
 | 150–152 | Legal-hold clear workflow failure |
-| 160–162 | Beneficiary rotation failure |
+| 160–162 | Beneficiary rotation or yield slippage failure |
 
 ## Security Notes
 
@@ -178,7 +185,8 @@ Recommended SDK category mappings:
   maps to a stable code (105, 109, 110, 129, 152).
 - **Token boundary:** codes 36–41 and 42 enforce SEP-41 conservation and liability floors at the
   external token boundary. Non-compliant tokens fail closed.
-- **Refund CEI:** `refund` zeroes contribution before transfer (code 143 on repeat). Investor payout
+- **Refund CEI:** `refund` records a refund marker before transfer (code 144 on repeat; code 143
+  when no contribution was ever recorded). Investor payout
   remains idempotent after the claim marker is written.
 - **Legal-hold clear:** codes 150–152 enforce the two-phase clear workflow when a non-zero delay is
   configured at init.
